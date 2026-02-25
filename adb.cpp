@@ -74,6 +74,7 @@ using namespace std::chrono_literals;
 
 #if ADB_HOST
 #include "adb_host.pb.h"
+#include "client/adbusb/adb_usb_connection.h"
 #include "client/detach.h"
 #include "client/mdns_utils.h"
 #include "client/usb.h"
@@ -1360,6 +1361,8 @@ HostRequestResult handle_host_request(std::string_view service, TransportType ty
         if (is_usb_enabled()) {
             if (is_libusb_enabled()) {
                 status.set_usb_backend(adb::proto::AdbServerStatus::LIBUSB);
+            } else if (libadbusbconnection::is_enabled()) {
+                status.set_usb_backend(adb::proto::AdbServerStatus::LIBADBUSB);
             } else {
                 status.set_usb_backend(adb::proto::AdbServerStatus::NATIVE);
             }

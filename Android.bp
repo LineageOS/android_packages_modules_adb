@@ -97,6 +97,10 @@ cc_defaults {
                 "-liphlpapi",
                 "-luserenv",
                 "-lws2_32",
+                "-lcfgmgr32",
+                "-lsetupapi",
+                "-luser32",
+                "-lwinusb",
             ],
         },
     },
@@ -269,6 +273,7 @@ cc_library_host_static {
         "client/openscreen/platform/task_runner.cpp",
         "client/openscreen/platform/udp_socket.cpp",
         "client/adbmdns/adbmdns.cpp",
+        "client/adbusb/adb_usb_connection.cpp",
         "client/auth.cpp",
         "client/adb_wifi.cpp",
         "client/detach.cpp",
@@ -292,10 +297,14 @@ cc_library_host_static {
             srcs: [
                 "client/usb_linux.cpp",
                 "client/usb_linux_netlink.cpp",
+                "client/adbusb/linux.cpp",
             ] + libadb_linux_srcs,
         },
         darwin: {
-            srcs: ["client/usb_osx.cpp"] + libadb_darwin_srcs,
+            srcs: [
+                "client/usb_osx.cpp",
+                "client/adbusb/macos.cpp",
+            ] + libadb_darwin_srcs,
         },
         not_windows: {
             srcs: libadb_posix_srcs,
@@ -304,6 +313,7 @@ cc_library_host_static {
             enabled: true,
             srcs: [
                 "client/usb_windows.cpp",
+                "client/adbusb/windows.cpp",
             ] + libadb_windows_srcs,
             shared_libs: ["AdbWinApi"],
         },
