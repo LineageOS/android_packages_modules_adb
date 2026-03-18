@@ -103,6 +103,8 @@ extern const char* const kFeatureSendRecv2DryRunSend;
 extern const char* const kFeatureDelayedAck;
 // adbd supports `dev-raw` service
 extern const char* const kFeatureDevRaw;
+// support for `auto-setup-adb-over-wifi`, allowing pairing from USB without user intervention.
+extern const char* const kFeatureAutoSetupAdbOverWifi;
 
 TransportId NextTransportId();
 

@@ -42,6 +42,9 @@
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <android-base/thread_annotations.h>
+#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+#include <com_android_adbd_flags.h>
+#endif
 #include <diagnose_usb.h>
 
 #include "adb.h"
@@ -100,6 +103,7 @@ const char* const kFeatureDevRaw = "devraw";
 const char* const kFeatureAppInfo = "app_info";  // Add information to track-app (package name, ...)
 const char* const kFeatureServerStatus = "server_status";  // Ability to output server status
 const char* const kFeatureTrackMdns = "track_mdns";        // Track and stream mdns services.
+const char* const kFeatureAutoSetupAdbOverWifi = "auto_setup_adb_over_wifi";
 
 namespace {
 
@@ -1285,6 +1289,13 @@ const FeatureSet& supported_features() {
         };
         // clang-format on
 
+#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+        if (com_android_adbd_flags_support_auto_setup_adb_over_wifi()) {
+            if (__builtin_available(android 38, *)) {
+                result.push_back(kFeatureAutoSetupAdbOverWifi);
+            }
+        }
+#endif
 #if ADB_HOST
         if (burst_mode_enabled()) {
             result.push_back(kFeatureDelayedAck);
