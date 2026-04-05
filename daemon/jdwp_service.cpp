@@ -144,9 +144,6 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc);
 static void jdwp_process_list_updated();
 static void app_process_list_updated();
 
-struct JdwpProcess;
-static auto& _jdwp_list = *new std::list<std::unique_ptr<JdwpProcess>>();
-
 struct JdwpProcess {
     JdwpProcess(unique_fd socket, ProcessInfo process) {
         CHECK(process.pid != 0);
@@ -175,10 +172,7 @@ struct JdwpProcess {
         out_fds.clear();
     }
 
-    void RemoveFromList() {
-        auto pred = [this](const auto& proc) { return proc.get() == this; };
-        _jdwp_list.remove_if(pred);
-    }
+    void RemoveFromList();
 
     borrowed_fd socket = -1;
     ProcessInfo process;
@@ -191,6 +185,13 @@ struct JdwpProcess {
     // should almost always be empty if ART reads() from @jdwp-control properly.
     std::vector<unique_fd> out_fds;
 };
+
+static auto& _jdwp_list = *new std::list<std::unique_ptr<JdwpProcess>>();
+
+void JdwpProcess::RemoveFromList() {
+    auto pred = [this](const auto& proc) { return proc.get() == this; };
+    _jdwp_list.remove_if(pred);
+}
 
 // Populate the list of processes for "track-jdwp" service.
 static size_t jdwp_process_list(char* buffer, size_t bufferlen) {
