@@ -45,7 +45,6 @@ cc_defaults {
         "-DADB_HOST=1", // overridden by adbd_defaults
         "-DANDROID_BASE_UNIQUE_FD_DISABLE_IMPLICIT_CONVERSION=1",
     ],
-    cpp_std: "experimental",
 
     use_version_lib: true,
     compile_multilib: "first",
