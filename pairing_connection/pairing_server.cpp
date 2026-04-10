@@ -478,13 +478,13 @@ void pairing_server_destroy(PairingServerCtx* ctx) {
 
 bool pairing_server_is_feature_supported(enum PairingServerFeature f) {
     switch (f) {
-        case PairingServerFeature::V2:
+        case PairingServerFeature::kAdbPairingServerFeatureV2:
             return true;
     }
     return false;
 }
 
-uint16_t pairing_server_get_port(PairingServerCtx* ctx) {
+uint16_t pairing_server_get_port(const PairingServerCtx* ctx) {
     CHECK(ctx);
     return ctx->GetServerPort();
 }

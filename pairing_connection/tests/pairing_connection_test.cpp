@@ -533,8 +533,9 @@ TEST_F(AdbPairingConnectionTest, GetPortAndStopListening) {
 TEST_F(AdbPairingConnectionTest, IsFeatureSupported) {
     // kUnsupportedFeature needs bump on new features
     static constexpr uint32_t kUnsupportedFeature =
-            static_cast<uint32_t>(PairingServerFeature::V2) + 1;
-    EXPECT_TRUE(pairing_server_is_feature_supported(PairingServerFeature::V2));
+            static_cast<uint32_t>(PairingServerFeature::kAdbPairingServerFeatureV2) + 1;
+    EXPECT_TRUE(
+            pairing_server_is_feature_supported(PairingServerFeature::kAdbPairingServerFeatureV2));
     EXPECT_FALSE(pairing_server_is_feature_supported(
             static_cast<PairingServerFeature>(kUnsupportedFeature)));
 }
