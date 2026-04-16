@@ -62,6 +62,8 @@ cc_defaults {
             cflags: [
                 // Required, to use the new IPv6 Sockets options introduced by RFC 3542.
                 "-D__APPLE_USE_RFC_3542",
+                // Required for USBmakebmRequestType in usb_osx.cpp
+                "-Wno-enum-enum-conversion",
             ],
         },
 
