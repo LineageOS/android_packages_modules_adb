@@ -40,7 +40,6 @@
 #include <adb/crypto/x509_generator.h>
 #include <adb/tls/tls_connection.h>
 #include <android-base/logging.h>
-#include <android-base/no_destructor.h>
 #include <android-base/parsenetaddress.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
@@ -1200,7 +1199,7 @@ bool burst_mode_enabled() {
 #endif
 
 const FeatureSet& supported_features() {
-    static const android::base::NoDestructor<FeatureSet> features([]() {
+    [[clang::no_destroy]] static const FeatureSet features([]() {
         // Increment ADB_SERVER_VERSION when adding a feature that adbd needs
         // to know about. Otherwise, the client can be stuck running an old
         // version of the server even after upgrading their copy of adb.
@@ -1243,7 +1242,7 @@ const FeatureSet& supported_features() {
         return result;
     }());
 
-    return *features;
+    return features;
 }
 
 std::string FeatureSetToString(const FeatureSet& features) {
