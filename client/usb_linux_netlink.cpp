@@ -18,13 +18,24 @@
 
 #include "adb_trace.h"
 
-NetlinkMessage::NetlinkMessage(const char* buffer, ssize_t len) {
+NetlinkUdevMessage::NetlinkUdevMessage(const char* buffer, ssize_t len) {
     VLOG(USB) << "\nNetlink: NEW MESSAGE";
     if (len <= 0) {
         return;
     }
 
     const char* current_ptr = buffer;
+
+    // Bypass libudev binary headers if present
+    if (len > 8 && memcmp(current_ptr, "libudev\0", 8) == 0) {
+        // "libudev\0" is 8 bytes + 40 bytes of binary struct
+        if (len > 48) {
+            current_ptr += 48;
+        } else {
+            return;
+        }
+    }
+
     const char* const end_ptr = buffer + len;
 
     while (current_ptr < end_ptr) {
@@ -50,12 +61,12 @@ NetlinkMessage::NetlinkMessage(const char* buffer, ssize_t len) {
     }
 }
 
-std::string NetlinkMessage::attr(const std::string& key) const {
+std::string NetlinkUdevMessage::attr(const std::string& key) const {
     auto it = attrs_.find(key);
     return it != attrs_.end() ? it->second : "";
 }
 
-bool NetlinkMessage::has_attr(const std::string& key, std::string_view value) const {
+bool NetlinkUdevMessage::has_attr(const std::string& key, std::string_view value) const {
     auto it = attrs_.find(key);
     return it != attrs_.end() && it->second == value;
 }
