@@ -37,7 +37,6 @@
 #include <vector>
 
 #include <android-base/file.h>
-#include <android-base/no_destructor.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <android-base/thread_annotations.h>

@@ -33,7 +33,6 @@
 #include <adb/tls/adb_ca_list.h>
 #include <adbd_auth.h>
 #include <android-base/file.h>
-#include <android-base/no_destructor.h>
 #include <android-base/strings.h>
 #include <crypto_utils/android_pubkey.h>
 #include <openssl/obj_mac.h>
@@ -61,7 +60,7 @@ static RSA* rsa_pkey = nullptr;
 static void adb_disconnected(void* unused, atransport* t);
 static struct adisconnect adb_disconnect = {adb_disconnected, nullptr};
 
-static android::base::NoDestructor<std::map<uint32_t, weak_ptr<atransport>>> transports;
+[[clang::no_destroy]] static std::map<uint32_t, weak_ptr<atransport>> transports;
 static uint32_t transport_auth_id = 0;
 
 bool auth_required = true;
@@ -69,7 +68,7 @@ bool socket_access_allowed = true;
 
 static void* transport_to_callback_arg(atransport* transport) {
     uint32_t id = transport_auth_id++;
-    (*transports)[id] = transport->weak();
+    transports[id] = transport->weak();
     return reinterpret_cast<void*>(id);
 }
 
@@ -80,8 +79,8 @@ static atransport* transport_from_callback_arg(void* id) {
     }
 
     uint32_t id_u32 = static_cast<uint32_t>(id_u64);
-    auto it = transports->find(id_u32);
-    if (it == transports->end()) {
+    auto it = transports.find(id_u32);
+    if (it == transports.end()) {
         LOG(ERROR) << "transport_from_callback_arg failed to find transport for id " << id_u32;
         return nullptr;
     }
@@ -92,7 +91,7 @@ static atransport* transport_from_callback_arg(void* id) {
         return nullptr;
     }
 
-    transports->erase(it);
+    transports.erase(it);
     return t;
 }
 
