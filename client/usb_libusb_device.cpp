@@ -203,15 +203,6 @@ bool LibUsbDevice::FindAdbInterface() {
         return false;
     }
 
-    if (device_desc->bDeviceClass != LIBUSB_CLASS_PER_INTERFACE &&
-        device_desc->bDeviceClass != LIBUSB_CLASS_MISCELLANEOUS) {
-        // Assume that all Android devices have the device class set to per interface or
-        // miscellaneous.
-        VLOG(USB) << "skipping device with incorrect class '" << device_desc->bDeviceClass
-                  << "' at " << device_address_;
-        return false;
-    }
-
     libusb_config_descriptor* config;
     int rc = libusb_get_active_config_descriptor(device_, &config);
     if (rc != 0) {
