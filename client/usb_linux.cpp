@@ -665,7 +665,18 @@ static void device_poll_thread() {
         return;
     }
 
-    sockaddr_nl sa = {.nl_family = AF_NETLINK, .nl_groups = 1};
+    // ids from src/libsystemd/sd-device/device-monitor-private.h enum NetlinkGroup
+    enum NetlinkGroup {
+        KERNEL = 1,
+        UDEV = 2,
+    };
+
+    // If we were to listen to kernel events, we would have a race condition
+    // between the kernel event and the creation of the device node in /dev/
+    // by udev. Udev will only send events when the /dev//usb/XXX/YYY device
+    // node has been created and is ready to be used by non-root users.
+    sockaddr_nl sa = {.nl_family = AF_NETLINK, .nl_groups = NetlinkGroup::UDEV};
+
     if (bind(fd.get(), (sockaddr*)&sa, sizeof(sa)) < 0) {
         LOG(WARNING) << "Failed to bind netlink socket: " << strerror(errno);
         return;
@@ -678,33 +689,32 @@ static void device_poll_thread() {
             LOG(ERROR) << "Netlink socket recv has failed: " << strerror(errno);
             break;
         }
-        NetlinkMessage msg(buffer, len);
+        NetlinkUdevMessage msg(buffer, len);
 
         if (!msg.has_attr("SUBSYSTEM", "usb")) {
-            LOG(WARNING) << "Netlink: SUBSYSTEM not found";
+            LOG(WARNING) << "Netlink: Discarding SUBSYSTEM: " << msg.attr("SUBSYSTEM");
             continue;
         }
 
-        // We also receive "add" for "usb_interface" but we only look for whole device.
-        if (!msg.has_attr("DEVTYPE", "usb_device")) {
-            LOG(WARNING) << "Netlink: DEVTYPE not found";
+        if (msg.attr("DEVTYPE") != "usb_device") {
+            LOG(WARNING) << "Netlink: Discarding DEVTYPE: " << msg.attr("DEVTYPE");
             continue;
         }
 
-        std::string dev_name = "/dev/" + msg.attr("DEVNAME");
+        std::string dev_name = msg.attr("DEVNAME");
         if (dev_name.empty()) {
             LOG(WARNING) << "Netlink: usb_device DEVNAME not found";
             continue;
         }
 
-        if (msg.has_attr("ACTION", "add")) {
-            VLOG(USB) << "Netlink: USB Device Added: " << dev_name;
+        if (msg.has_attr("ACTION", "bind")) {
+            VLOG(USB) << "Netlink: USB Device Bound: " << dev_name;
             process_usb_device(dev_name, register_device);
             continue;
         }
 
-        if (msg.has_attr("ACTION", "remove")) {
-            VLOG(USB) << "Netlink: USB Device Removed: " << dev_name;
+        if (msg.has_attr("ACTION", "unbind")) {
+            VLOG(USB) << "Netlink: USB Device Unbound: " << dev_name;
             std::lock_guard<std::mutex> lock(g_usb_handles_mutex);
             for (usb_handle* usb : g_usb_handles) {
                 if (usb->path == dev_name) {
