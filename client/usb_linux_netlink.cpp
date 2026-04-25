@@ -26,11 +26,14 @@ NetlinkUdevMessage::NetlinkUdevMessage(const char* buffer, ssize_t len) {
 
     const char* current_ptr = buffer;
 
+    // Sizes from udev_monitor_netlink_header (libudev-monitor.c).
+    constexpr int kUdevHeaderSize = 8;
+    constexpr int kUdevPayloadSize = 32;
+
     // Bypass libudev binary headers if present
-    if (len > 8 && memcmp(current_ptr, "libudev\0", 8) == 0) {
-        // "libudev\0" is 8 bytes + 40 bytes of binary struct
-        if (len > 48) {
-            current_ptr += 48;
+    if (len > kUdevHeaderSize && memcmp(current_ptr, "libudev\0", kUdevHeaderSize) == 0) {
+        if (len > (kUdevHeaderSize + kUdevPayloadSize)) {
+            current_ptr += kUdevHeaderSize + kUdevPayloadSize;
         } else {
             return;
         }
