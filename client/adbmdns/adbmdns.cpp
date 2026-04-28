@@ -69,7 +69,7 @@ static IPv6Address rawIpv6ToIPv6(const uint8_t* raw) {
 }
 
 // Convert all key/value returned by libadbmdns to the format expected by the
-// abstraction layer (which is based on openscreen format).
+// abstraction layer.
 // Output a vector of u8 in the form of (k=v).
 static std::vector<std::vector<uint8_t>> parseTxt(const uint32_t num_txt_kv,
                                                   const txt_key_value* txt_kvs) {

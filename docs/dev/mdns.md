@@ -1,7 +1,6 @@
 # mdns 101
 
-Since we made the choice of writing our own mdns client (after a long history of problems with mdnsResponder and
-openscreen), the least we can do is to write something to help adb maintainer ramp up on how mDNS works.
+Since we made the choice of writing our own mdns client (after a long history of problems with mdnsResponder), the least we can do is to write something to help adb maintainer ramp up on how mDNS works.
 
 ## DNS Packets
 

@@ -149,7 +149,7 @@ host:server-status
 
 <host-prefix>:mdns:check
     Verify a mdns stack is enable and return which one as text.
-    Example: `mdns daemon version [Openscreen discovery 0.0.0]`
+    Example: `mdns daemon version [adb discovery 0.0.0]`
 
 <host-prefix>:track-mdns-services
     Availability: If "track_mdns" is in the list of supported features.
