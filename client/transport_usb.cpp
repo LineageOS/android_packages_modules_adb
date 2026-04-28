@@ -178,9 +178,6 @@ bool is_adb_interface(int usb_class, int usb_subclass, int usb_protocol) {
 
 bool is_libusb_enabled() {
     bool enable = false;
-#if defined(__APPLE__)
-    enable = true;
-#endif
     char* env = getenv("ADB_LIBUSB");
     if (env) {
         enable = (strcmp(env, "1") == 0);
