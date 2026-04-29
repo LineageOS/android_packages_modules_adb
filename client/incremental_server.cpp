@@ -611,7 +611,7 @@ bool IncrementalServer::Serve() {
                         break;
                     }
 
-                    if (VLOG_IS_ON(INCREMENTAL)) {
+                    if (ADB_TRACE_IS_ON(INCREMENTAL, android::base::DEBUG)) {
                         auto& file = files_[fileId];
                         auto posP = std::find(file.PriorityBlocks().begin(),
                                               file.PriorityBlocks().end(), blockIdx);

@@ -34,11 +34,29 @@ struct std::formatter<E> : std::formatter<std::string> {
 
 static void logger_cb(AdbLogLevel severity, const char* filename, unsigned int line,
                       const char* mesg) {
-    if (LIKELY(!VLOG_IS_ON(MDNS_STACK)))
+    android::base::LogSeverity base_severity = android::base::DEBUG;
+    switch (severity) {
+        case AdbLogLevel::Trace:
+            base_severity = android::base::VERBOSE;
+            break;
+        case AdbLogLevel::Debug:
+            base_severity = android::base::DEBUG;
+            break;
+        case AdbLogLevel::Info:
+            base_severity = android::base::INFO;
+            break;
+        case AdbLogLevel::Warn:
+            base_severity = android::base::WARNING;
+            break;
+        case AdbLogLevel::Error:
+            base_severity = android::base::ERROR;
+            break;
+    }
+
+    if (LIKELY(!ADB_TRACE_IS_ON(MDNS_STACK, base_severity)))
         ;
     else {
-        ::android::base::LogMessage(filename, line, android::base::DEBUG, _LOG_TAG_INTERNAL, -1)
-                        .stream()
+        ::android::base::LogMessage(filename, line, base_severity, _LOG_TAG_INTERNAL, -1).stream()
                 << mesg;
     }
 }
