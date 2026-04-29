@@ -72,8 +72,8 @@ message AdbServerStatus {
 
     enum MdnsBackend {
         UNKNOWN_MDNS = 0;
-        BONJOUR = 1;
-        OPENSCREEN = 2;
+        reserved 1;
+        reserved 2;
         LIBADBMDNS = 3;
         MDNS_DISABLED = 4;
      }

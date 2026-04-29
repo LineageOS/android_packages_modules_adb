@@ -268,10 +268,7 @@ cc_library_host_static {
     defaults: ["adb_defaults"],
 
     srcs: libadb_srcs + [
-        "client/openscreen/mdns_service.cpp",
-        "client/openscreen/platform/logging.cpp",
-        "client/openscreen/platform/task_runner.cpp",
-        "client/openscreen/platform/udp_socket.cpp",
+
         "client/adbmdns/adbmdns.cpp",
         "client/adbusb/adb_usb_connection.cpp",
         "client/auth.cpp",
@@ -331,8 +328,7 @@ cc_library_host_static {
         "libcutils",
         "libdiagnose_usb",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-lite",
         "libusb",
         "libutils",
@@ -403,8 +399,7 @@ cc_test_host {
         "libcutils",
         "libdiagnose_usb",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",
@@ -494,8 +489,7 @@ cc_defaults {
         "liblog",
         "liblog",
         "liblz4",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",
@@ -1135,8 +1129,6 @@ cc_test_host {
         "libdiagnose_usb",
         "libfastdeploy_host",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",

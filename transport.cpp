@@ -96,8 +96,7 @@ const char* const kFeatureSendRecv2LZ4 = "sendrecv_v2_lz4";
 const char* const kFeatureSendRecv2Zstd = "sendrecv_v2_zstd";
 const char* const kFeatureSendRecv2DryRunSend = "sendrecv_v2_dry_run_send";
 const char* const kFeatureDelayedAck = "delayed_ack";
-// TODO(joshuaduong): Bump to v2 when openscreen discovery is enabled by default
-const char* const kFeatureOpenscreenMdns = "openscreen_mdns";
+
 const char* const kFeatureDeviceTrackerProtoFormat = "devicetracker_proto_format";
 const char* const kFeatureDevRaw = "devraw";
 const char* const kFeatureAppInfo = "app_info";  // Add information to track-app (package name, ...)
@@ -1268,7 +1267,7 @@ const FeatureSet& supported_features() {
             kFeatureSendRecv2LZ4,
             kFeatureSendRecv2Zstd,
             kFeatureSendRecv2DryRunSend,
-            kFeatureOpenscreenMdns,
+
             kFeatureDeviceTrackerProtoFormat,
             kFeatureDevRaw,
             kFeatureAppInfo,

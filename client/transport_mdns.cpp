@@ -41,7 +41,7 @@
 #include "client/adbmdns/adbmdns_bridge.h"
 #include "client/discovered_services.h"
 #include "client/mdns_utils.h"
-#include "client/openscreen/mdns_service.h"
+
 #include "fdevent/fdevent.h"
 #include "mdns_tracker.h"
 #include "sysdeps.h"
@@ -132,11 +132,7 @@ void OnServiceReceiverResult(const ServiceInfo& info, ServiceInfoState state) {
 /////////////////////////////////////////////////////////////////////////////////
 
 void init_mdns_transport_discovery() {
-    if (mdns::should_use_openscreen()) {
-        StartOpenScreenDiscovery();
-    } else {
-        StartAdbMdnsDiscovery();
-    }
+    StartAdbMdnsDiscovery();
 }
 
 bool adb_secure_connect_by_service_name(const std::string& instance_name) {
@@ -150,10 +146,6 @@ bool adb_secure_connect_by_service_name(const std::string& instance_name) {
 std::string mdns_check() {
     if (!mdns::is_enabled()) {
         return "ERROR: mdns discovery disabled";
-    }
-
-    if (mdns::should_use_openscreen()) {
-        return "mdns daemon version [Openscreen discovery 0.0.0]";
     }
 
     return "mdns daemon version [adb discovery 0.0.0]";
