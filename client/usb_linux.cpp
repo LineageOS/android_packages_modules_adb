@@ -456,9 +456,8 @@ int usb_write(usb_handle* h, const void* _data, int len) {
     return len;
 }
 
-int usb_read(usb_handle *h, void *_data, int len)
-{
-    unsigned char *data = (unsigned char*) _data;
+int usb_read(usb_handle* h, void* _data, int len) {
+    unsigned char* data = (unsigned char*)_data;
     int n;
 
     D("++ usb_read ++");
@@ -470,12 +469,11 @@ int usb_read(usb_handle *h, void *_data, int len)
         n = usb_bulk_read(h, data, xfer);
         D("[ usb read %d ] = %d, path=%s", xfer, n, h->path.c_str());
         if (n <= 0) {
-            if((errno == ETIMEDOUT) && (h->fd != -1)) {
+            if ((errno == ETIMEDOUT) && (h->fd != -1)) {
                 D("[ timeout ]");
                 continue;
             }
-            D("ERROR: n = %d, errno = %d (%s)",
-                n, errno, strerror(errno));
+            D("ERROR: n = %d, errno = %d (%s)", n, errno, strerror(errno));
             return -1;
         }
 
@@ -570,7 +568,7 @@ static void register_device(const char* dev_name, const char* dev_path, unsigned
     // have no further work to do.
     {
         std::lock_guard<std::mutex> lock(g_usb_handles_mutex);
-        for (usb_handle* usb: g_usb_handles) {
+        for (usb_handle* usb : g_usb_handles) {
             if (usb->path == dev_name) {
                 return;
             }
@@ -599,8 +597,8 @@ static void register_device(const char* dev_name, const char* dev_path, unsigned
         usb->writeable = 0;
     }
 
-    D("[ usb opened %s%s, fd=%d]",
-      usb->path.c_str(), (usb->writeable ? "" : " (read-only)"), usb->fd);
+    D("[ usb opened %s%s, fd=%d]", usb->path.c_str(), (usb->writeable ? "" : " (read-only)"),
+      usb->fd);
 
     if (usb->writeable) {
         if (ioctl(usb->fd, USBDEVFS_CLAIMINTERFACE, &interface) != 0) {
@@ -664,6 +662,10 @@ static void device_poll_thread() {
         LOG(WARNING) << "Failed to open netlink socket: " << strerror(errno);
         return;
     }
+
+    // Increase rcvbuf to reduce the likelihood of dropping messages.
+    int max_buf = LINUX_MAX_SOCKET_SIZE;
+    adb_setsockopt(fd.get(), SOL_SOCKET, SO_RCVBUF, &max_buf, sizeof(max_buf));
 
     // ids from src/libsystemd/sd-device/device-monitor-private.h enum NetlinkGroup
     enum NetlinkGroup {
