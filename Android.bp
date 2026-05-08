@@ -141,12 +141,7 @@ cc_defaults {
     },
 }
 
-soong_config_module_type_import {
-    from: "system/apex/Android.bp",
-    module_types: ["library_linking_strategy_cc_defaults"],
-}
-
-library_linking_strategy_cc_defaults {
+cc_defaults {
     name: "libadbd_binary_dependencies",
     static_libs: [
         "libadb_crypto",
@@ -159,6 +154,7 @@ library_linking_strategy_cc_defaults {
         "libadbd_core",
         "libapp_processes_protos_lite",
         "libasyncio",
+        "libbase",
         "libbrotli",
         "libcrypto_utils",
         "libcutils_sockets",
@@ -174,21 +170,6 @@ library_linking_strategy_cc_defaults {
         "liblog",
         "libselinux",
     ],
-
-    soong_config_variables: {
-        library_linking_strategy: {
-            prefer_static: {
-                static_libs: [
-                    "libbase",
-                ],
-            },
-            conditions_default: {
-                shared_libs: [
-                    "libbase",
-                ],
-            },
-        },
-    },
 
     target: {
         android: {
@@ -998,10 +979,9 @@ cc_test {
     stl: "libc++_static",
     static_libs: ADBD_TEST_LIBS,
 
-    // Shared lib versions of static libs can potentially come from
-    // libadbd_binary_dependencies (e.g. libbase as a shared_lib, depending on
-    // library_linking_strategy), which will cause both shared/static versions of
-    // the same library to be in the link action.
+    // Shared lib versions of static libs can come from
+    // libadbd_binary_dependencies, which will cause both shared/static versions
+    // of the same library to be in the link action.
     //
     // adbd_test uses the static version of these libraries above, so exclude them here.
     exclude_shared_libs: ADBD_TEST_LIBS,
