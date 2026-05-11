@@ -233,6 +233,7 @@ libadb_linux_srcs = [
 libadb_test_srcs = [
     "adb_io_test.cpp",
     "adb_listeners_test.cpp",
+    "adb_trace_test.cpp",
     "adb_utils_test.cpp",
     "fdevent/fdevent_test.cpp",
     "shell_service_protocol.cpp",
