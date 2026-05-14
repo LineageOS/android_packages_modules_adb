@@ -823,10 +823,6 @@ cc_defaults {
         "libminijail",
         "libssl",
     ],
-
-    shared_libs: [
-        "libadbd_auth",
-    ],
 }
 
 cc_binary {
