@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include "client/usb.h"
@@ -56,9 +54,6 @@
 
 using namespace std::chrono_literals;
 using namespace std::literals;
-
-/* usb scan debugging is waaaay too verbose */
-#define DBGX(x...)
 
 struct usb_handle {
     ~usb_handle() {
@@ -162,7 +157,7 @@ static void process_usb_device(const std::string& dev_name,
 
     int fd = unix_open_retry(dev_name, O_RDONLY | O_CLOEXEC);
     if (fd == -1) {
-        VLOG(USB) << "Failed to open usb device: " << dev_name << ": " << strerror(errno);
+        WLOG(USB) << "Failed to open usb device: " << dev_name << ": " << strerror(errno);
         return;
     }
 
@@ -175,7 +170,7 @@ static void process_usb_device(const std::string& dev_name,
 
     // should have device and configuration descriptors, and at least two endpoints
     if (desclength < USB_DT_DEVICE_SIZE + USB_DT_CONFIG_SIZE) {
-        VLOG(USB) << "USB device descriptor too small";
+        WLOG(USB) << "USB device descriptor too small";
         unix_close(fd);
         return;
     }
@@ -188,13 +183,14 @@ static void process_usb_device(const std::string& dev_name,
         return;
     }
 
-    DBGX("[ %s is V:%04x P:%04x ]\n", dev_name.c_str(), device->idVendor, device->idProduct);
+    TLOG(USB) << android::base::StringPrintf("[ %s is V:%04x P:%04x ]", dev_name.c_str(),
+                                             device->idVendor, device->idProduct);
 
     // should have config descriptor next
     struct usb_config_descriptor* config = (struct usb_config_descriptor*)bufptr;
     bufptr += USB_DT_CONFIG_SIZE;
     if (config->bLength != USB_DT_CONFIG_SIZE || config->bDescriptorType != USB_DT_CONFIG) {
-        VLOG(USB) << "usb_config_descriptor not found";
+        WLOG(USB) << "usb_config_descriptor not found";
         unix_close(fd);
         return;
     }
@@ -209,14 +205,15 @@ static void process_usb_device(const std::string& dev_name,
             bufptr += length;
 
             if (length != USB_DT_INTERFACE_SIZE) {
-                D("interface descriptor has wrong size");
+                WLOG(USB) << "interface descriptor has wrong size";
                 break;
             }
 
-            DBGX("bInterfaceClass: %d,  bInterfaceSubClass: %d,"
-                 "bInterfaceProtocol: %d, bNumEndpoints: %d\n",
-                 interface->bInterfaceClass, interface->bInterfaceSubClass,
-                 interface->bInterfaceProtocol, interface->bNumEndpoints);
+            TLOG(USB) << android::base::StringPrintf(
+                    "bInterfaceClass: %d,  bInterfaceSubClass: %d,"
+                    "bInterfaceProtocol: %d, bNumEndpoints: %d",
+                    interface->bInterfaceClass, interface->bInterfaceSubClass,
+                    interface->bInterfaceProtocol, interface->bNumEndpoints);
 
             if (interface->bNumEndpoints == 2 &&
                 is_adb_interface(interface->bInterfaceClass, interface->bInterfaceSubClass,
@@ -226,7 +223,7 @@ static void process_usb_device(const std::string& dev_name,
                 char link[256];
                 char* devpath = nullptr;
 
-                DBGX("looking for bulk endpoints\n");
+                VLOG(USB) << "looking for bulk endpoints";
                 // looks like ADB...
                 struct usb_endpoint_descriptor* ep1 = (struct usb_endpoint_descriptor*)bufptr;
                 bufptr += USB_DT_ENDPOINT_SIZE;
@@ -247,14 +244,14 @@ static void process_usb_device(const std::string& dev_name,
                     ep1->bDescriptorType != USB_DT_ENDPOINT ||
                     ep2->bLength != USB_DT_ENDPOINT_SIZE ||
                     ep2->bDescriptorType != USB_DT_ENDPOINT) {
-                    D("endpoints not found");
+                    VLOG(USB) << "endpoints not found";
                     break;
                 }
 
                 // both endpoints should be bulk
                 if (ep1->bmAttributes != USB_ENDPOINT_XFER_BULK ||
                     ep2->bmAttributes != USB_ENDPOINT_XFER_BULK) {
-                    D("bulk endpoints not found");
+                    VLOG(USB) << "bulk endpoints not found";
                     continue;
                 }
                 /* aproto 01 needs 0 termination */
@@ -301,7 +298,8 @@ static void process_usb_device(const std::string& dev_name,
             // descriptor (resulting in an uninitialized descriptor
             // type: https://issuetracker.google.com/302212871).
             // If we don't give up here, we'll never make progress.
-            D("interface descriptor has 0 length. type: %d", type);
+            VLOG(USB) << android::base::StringPrintf("interface descriptor has 0 length. type: %d",
+                                                     type);
             break;
         } else {
             bufptr += length;
@@ -313,7 +311,7 @@ static void process_usb_device(const std::string& dev_name,
 
 static int usb_bulk_write(usb_handle* h, const void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
-    D("++ usb_bulk_write ++");
+    TLOG(USB) << "++ usb_bulk_write ++";
 
     usbdevfs_urb* urb = &h->urb_out;
     memset(urb, 0, sizeof(*urb));
@@ -352,7 +350,7 @@ static int usb_bulk_write(usb_handle* h, const void* data, int len) {
 
 static int usb_bulk_read(usb_handle* h, void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
-    D("++ usb_bulk_read ++");
+    TLOG(USB) << "++ usb_bulk_read ++";
 
     usbdevfs_urb* urb = &h->urb_in;
     memset(urb, 0, sizeof(*urb));
@@ -373,7 +371,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
 
     h->urb_in_busy = true;
     while (true) {
-        D("[ reap urb - wait ]");
+        TLOG(USB) << "[ reap urb - wait ]";
         h->reaper_thread = pthread_self();
         int fd = h->fd;
         lock.unlock();
@@ -393,14 +391,15 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
             if (saved_errno == EINTR) {
                 continue;
             }
-            D("[ reap urb - error ]");
+            VLOG(USB) << "[ reap urb - error ]";
             errno = saved_errno;
             return -1;
         }
-        D("[ urb @%p status = %d, actual = %d ]", out, out->status, out->actual_length);
+        TLOG(USB) << android::base::StringPrintf("[ urb @%p status = %d, actual = %d ]", out,
+                                                 out->status, out->actual_length);
 
         if (out == &h->urb_in) {
-            D("[ reap urb - IN complete ]");
+            TLOG(USB) << "[ reap urb - IN complete ]";
             h->urb_in_busy = false;
             if (urb->status != 0) {
                 errno = -urb->status;
@@ -409,7 +408,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
             return urb->actual_length;
         }
         if (out == &h->urb_out) {
-            D("[ reap urb - OUT compelete ]");
+            TLOG(USB) << "[ reap urb - OUT complete ]";
             h->urb_out_busy = false;
             h->cv.notify_all();
         }
@@ -421,7 +420,8 @@ static int usb_write_split(usb_handle* h, unsigned char* data, int len) {
         int chunk_size = (i + 16384 > len) ? len - i : 16384;
         int n = usb_bulk_write(h, data + i, chunk_size);
         if (n != chunk_size) {
-            D("ERROR: n = %d, errno = %d (%s)", n, errno, strerror(errno));
+            VLOG(USB) << android::base::StringPrintf("ERROR: n = %d, errno = %d (%s)", n, errno,
+                                                     strerror(errno));
             return -1;
         }
     }
@@ -430,7 +430,7 @@ static int usb_write_split(usb_handle* h, unsigned char* data, int len) {
 }
 
 int usb_write(usb_handle* h, const void* _data, int len) {
-    D("++ usb_write ++");
+    TLOG(USB) << "++ usb_write ++";
 
     unsigned char* data = (unsigned char*)_data;
 
@@ -452,7 +452,7 @@ int usb_write(usb_handle* h, const void* _data, int len) {
         return usb_bulk_write(h, _data, 0) == 0 ? len : -1;
     }
 
-    D("-- usb_write --");
+    TLOG(USB) << "-- usb_write --";
     return len;
 }
 
@@ -460,20 +460,23 @@ int usb_read(usb_handle* h, void* _data, int len) {
     unsigned char* data = (unsigned char*)_data;
     int n;
 
-    D("++ usb_read ++");
+    TLOG(USB) << "++ usb_read ++";
     int orig_len = len;
     while (len == orig_len) {
         int xfer = len;
 
-        D("[ usb read %d fd = %d], path=%s", xfer, h->fd, h->path.c_str());
+        TLOG(USB) << android::base::StringPrintf("[ usb read %d fd = %d], path=%s", xfer, h->fd,
+                                                 h->path.c_str());
         n = usb_bulk_read(h, data, xfer);
-        D("[ usb read %d ] = %d, path=%s", xfer, n, h->path.c_str());
+        TLOG(USB) << android::base::StringPrintf("[ usb read %d ] = %d, path=%s", xfer, n,
+                                                 h->path.c_str());
         if (n <= 0) {
             if ((errno == ETIMEDOUT) && (h->fd != -1)) {
-                D("[ timeout ]");
+                VLOG(USB) << "[ timeout ]";
                 continue;
             }
-            D("ERROR: n = %d, errno = %d (%s)", n, errno, strerror(errno));
+            VLOG(USB) << android::base::StringPrintf("ERROR: n = %d, errno = %d (%s)", n, errno,
+                                                     strerror(errno));
             return -1;
         }
 
@@ -481,7 +484,7 @@ int usb_read(usb_handle* h, void* _data, int len) {
         data += n;
     }
 
-    D("-- usb_read --");
+    TLOG(USB) << "-- usb_read --";
     return orig_len - len;
 }
 
@@ -492,7 +495,7 @@ void usb_reset(usb_handle* h) {
 
 void usb_kick(usb_handle* h) {
     std::lock_guard<std::mutex> lock(h->mutex);
-    D("[ kicking %p (fd = %d) ]", h, h->fd);
+    VLOG(USB) << android::base::StringPrintf("[ kicking %p (fd = %d) ]", h, h->fd);
     if (!h->dead) {
         h->dead = true;
 
@@ -527,7 +530,7 @@ int usb_close(usb_handle* h) {
     std::lock_guard<std::mutex> lock(g_usb_handles_mutex);
     g_usb_handles.remove(h);
 
-    D("-- usb close %p (fd = %d) --", h, h->fd);
+    VLOG(USB) << android::base::StringPrintf("-- usb close %p (fd = %d) --", h, h->fd);
 
     delete h;
 
@@ -546,7 +549,8 @@ static void register_device(const char* dev_name, const char* dev_path, unsigned
             android::base::StringPrintf("/sys/bus/usb/devices/%s/serial", dev_path + 4);
     std::string serial;
     if (!android::base::ReadFileToString(serial_path, &serial)) {
-        D("[ usb read %s failed: %s ]", serial_path.c_str(), strerror(errno));
+        VLOG(USB) << android::base::StringPrintf("[ usb read %s failed: %s ]", serial_path.c_str(),
+                                                 strerror(errno));
         // We don't actually want to treat an unknown serial as an error because
         // devices aren't able to communicate a serial number in early bringup.
         // http://b/20883914
@@ -575,7 +579,8 @@ static void register_device(const char* dev_name, const char* dev_path, unsigned
         }
     }
 
-    D("[ usb located new device %s (%d/%d/%d) ]", dev_name, ep_in, ep_out, interface);
+    VLOG(USB) << android::base::StringPrintf("[ usb located new device %s (%d/%d/%d) ]", dev_name,
+                                             ep_in, ep_out, interface);
     std::unique_ptr<usb_handle> usb(new usb_handle);
     usb->path = dev_name;
     usb->ep_in = ep_in;
@@ -591,18 +596,21 @@ static void register_device(const char* dev_name, const char* dev_path, unsigned
         // Opening RW failed, so see if we have RO access.
         usb->fd = unix_open(usb->path, O_RDONLY | O_CLOEXEC);
         if (usb->fd == -1) {
-            D("[ usb open %s failed: %s]", usb->path.c_str(), strerror(errno));
+            VLOG(USB) << android::base::StringPrintf("[ usb open %s failed: %s]", usb->path.c_str(),
+                                                     strerror(errno));
             return;
         }
         usb->writeable = 0;
     }
 
-    D("[ usb opened %s%s, fd=%d]", usb->path.c_str(), (usb->writeable ? "" : " (read-only)"),
-      usb->fd);
+    VLOG(USB) << android::base::StringPrintf("[ usb opened %s%s, fd=%d]", usb->path.c_str(),
+                                             (usb->writeable ? "" : " (read-only)"), usb->fd);
 
     if (usb->writeable) {
         if (ioctl(usb->fd, USBDEVFS_CLAIMINTERFACE, &interface) != 0) {
-            D("[ usb ioctl(%d, USBDEVFS_CLAIMINTERFACE) failed: %s]", usb->fd, strerror(errno));
+            VLOG(USB) << android::base::StringPrintf(
+                    "[ usb ioctl(%d, USBDEVFS_CLAIMINTERFACE) failed: %s]", usb->fd,
+                    strerror(errno));
             return;
         }
     }
@@ -624,7 +632,7 @@ static void scan_usb_devices(void (*register_device_callback)(const char*, const
     std::string base = "/dev/bus/usb";
     std::unique_ptr<DIR, int (*)(DIR*)> bus_dir(opendir(base.c_str()), closedir);
     if (!bus_dir) {
-        LOG(WARNING) << "Failed to open bus directory '" << base << "': " << strerror(errno);
+        WLOG(USB) << "Failed to open bus directory '" << base << "': " << strerror(errno);
         return;
     }
 
@@ -659,7 +667,7 @@ static void device_poll_thread() {
     // Set up netlink to get add/remove events
     unique_fd fd{socket(AF_NETLINK, SOCK_RAW, NETLINK_KOBJECT_UEVENT)};
     if (fd == -1) {
-        LOG(WARNING) << "Failed to open netlink socket: " << strerror(errno);
+        WLOG(USB) << "Failed to open netlink socket: " << strerror(errno);
         return;
     }
 
@@ -680,7 +688,7 @@ static void device_poll_thread() {
     sockaddr_nl sa = {.nl_family = AF_NETLINK, .nl_groups = NetlinkGroup::UDEV};
 
     if (bind(fd.get(), (sockaddr*)&sa, sizeof(sa)) < 0) {
-        LOG(WARNING) << "Failed to bind netlink socket: " << strerror(errno);
+        WLOG(USB) << "Failed to bind netlink socket: " << strerror(errno);
         return;
     }
 
@@ -688,24 +696,24 @@ static void device_poll_thread() {
     while (true) {
         ssize_t len = TEMP_FAILURE_RETRY(recv(fd.get(), buffer, sizeof(buffer) - 1, 0));
         if (len < 0) {
-            LOG(ERROR) << "Netlink socket recv has failed: " << strerror(errno);
+            ELOG(USB) << "Netlink socket recv has failed: " << strerror(errno);
             break;
         }
         NetlinkUdevMessage msg(buffer, len);
 
         if (!msg.has_attr("SUBSYSTEM", "usb")) {
-            LOG(WARNING) << "Netlink: Discarding SUBSYSTEM: " << msg.attr("SUBSYSTEM");
+            WLOG(USB) << "Netlink: Discarding SUBSYSTEM: " << msg.attr("SUBSYSTEM");
             continue;
         }
 
         if (msg.attr("DEVTYPE") != "usb_device") {
-            LOG(WARNING) << "Netlink: Discarding DEVTYPE: " << msg.attr("DEVTYPE");
+            WLOG(USB) << "Netlink: Discarding DEVTYPE: " << msg.attr("DEVTYPE");
             continue;
         }
 
         std::string dev_name = msg.attr("DEVNAME");
         if (dev_name.empty()) {
-            LOG(WARNING) << "Netlink: usb_device DEVNAME not found";
+            WLOG(USB) << "Netlink: usb_device DEVNAME not found";
             continue;
         }
 
