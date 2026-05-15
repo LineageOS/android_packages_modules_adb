@@ -17,8 +17,6 @@
 #include "transport.h"
 
 #include <gtest/gtest.h>
-#include <chrono>
-#include <thread>
 
 #include "adb.h"
 #include "fdevent/fdevent_test.h"
@@ -198,54 +196,5 @@ TEST_F(TransportTest, test_matches_target_local) {
         EXPECT_FALSE(t.MatchesTarget("100.100.100.100:5554"));
         EXPECT_FALSE(t.MatchesTarget("abc:100.100.100.100"));
     }
-}
-
-TEST_F(TransportTest, register_socket_transport_timeout) {
-    PrepareThread();
-
-    // ReconnectHandler needs to be running to handle the connection failure/reconnect attempt.
-    fdevent_run_on_looper([]() { init_reconnect_handler(); });
-    WaitForFdeventLoop();
-
-    int fds[2];
-    ASSERT_EQ(0, adb_socketpair(fds));
-    unique_fd local_socket(fds[0]);
-    unique_fd remote_socket(fds[1]);
-
-    std::string transport_name = "test_transport";
-    int port = 5555;
-    bool is_emulator = false;
-    auto reconnect = [](atransport*) { return ReconnectResult::Abort; };
-    bool use_tls = false;
-    int error = 0;
-
-    // Start a thread to close the remote socket after 15 seconds to allow actual timeout to happen.
-    std::thread closer_thread([remote_socket = std::move(remote_socket)]() mutable {
-        std::this_thread::sleep_for(std::chrono::seconds(15));
-        remote_socket.reset();
-    });
-
-    bool registered = register_socket_transport(std::move(local_socket), transport_name, port,
-                                                is_emulator, reconnect, use_tls, &error);
-    EXPECT_FALSE(registered);
-    EXPECT_EQ(ETIMEDOUT, error);
-
-    closer_thread.join();
-
-    // Verify that the transport is not in the transport list.
-    bool found = false;
-    iterate_transports([&](const atransport* t) {
-        if (t->name == transport_name) {
-            found = true;
-            return false;
-        }
-        return true;
-    });
-    EXPECT_FALSE(found);
-
-    fdevent_run_on_looper([]() { kick_all_transports(); });
-    WaitForFdeventLoop();
-
-    TerminateThread();
 }
 #endif

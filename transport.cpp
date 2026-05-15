@@ -1601,7 +1601,6 @@ bool register_socket_transport(unique_fd s, std::string transport_name, int port
 #if ADB_HOST
     if (!waitable->WaitForConnection(std::chrono::seconds(10))) {
         if (error) *error = ETIMEDOUT;
-        kick_transport(t);
         return false;
     }
 
