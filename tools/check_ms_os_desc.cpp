@@ -169,8 +169,7 @@ static void check_ms_os_desc_v2(libusb_device_handle* device_handle, const std::
     int rc = libusb_get_bos_descriptor(device_handle, &bos);
 
     if (rc != 0) {
-        fprintf(stderr, "failed to get bos descriptor for device %s\n", serial.c_str());
-        return;
+        errx(1, "failed to get bos descriptor for device %s", serial.c_str());
     }
 
     for (size_t i = 0; i < bos->bNumDeviceCaps; ++i) {
@@ -217,6 +216,8 @@ static void check_ms_os_desc_v2(libusb_device_handle* device_handle, const std::
     }
 
     libusb_free_bos_descriptor(bos);
+
+    errx(1, "failed to find v2 MS OS descriptor for device %s", serial.c_str());
 }
 
 int main(int argc, char** argv) {
