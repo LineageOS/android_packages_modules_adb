@@ -75,6 +75,7 @@ using namespace std::chrono_literals;
 #if ADB_HOST
 #include "adb_host.pb.h"
 #include "client/adbusb/adb_usb_connection.h"
+#include "client/blame_kill.h"
 #include "client/detach.h"
 #include "client/mdns_utils.h"
 #include "client/usb.h"
@@ -1284,7 +1285,10 @@ HostRequestResult handle_host_request(std::string_view service, TransportType ty
             LOG(WARNING) << "adb server ignoring kill-server";
             SendFail(reply_fd, "kill-server rejected by remote server");
         } else {
-            fprintf(stderr, "adb server killed by remote request\n");
+            LOG(INFO) << "adb server killed by remote request";
+            // Call blame before we send OKAY. This keeps the caller alive while we
+            // walk /proc without race condition.
+            blame_kill(reply_fd);
             SendOkay(reply_fd);
 
             // Rely on process exit to close the socket for us.

@@ -248,9 +248,8 @@ libadb_test_srcs = [
 cc_library_host_static {
     name: "libadb_host",
     defaults: ["adb_defaults"],
-
     srcs: libadb_srcs + [
-
+        "client/blame_kill.cpp",
         "client/adbmdns/adbmdns.cpp",
         "client/adbusb/adb_usb_connection.cpp",
         "client/auth.cpp",
@@ -278,6 +277,9 @@ cc_library_host_static {
                 "client/usb_linux_netlink.cpp",
                 "client/adbusb/linux.cpp",
             ] + libadb_linux_srcs,
+            static_libs: [
+                "libprocinfo",
+            ],
         },
         darwin: {
             srcs: [
@@ -406,6 +408,9 @@ cc_test_host {
             srcs: [
                 "client/usb_linux_test.cpp",
             ],
+            static_libs: [
+                "libprocinfo",
+            ],
         },
         darwin: {
             sanitize: {
@@ -502,6 +507,11 @@ cc_defaults {
         darwin: {
             cflags: [
                 "-Wno-sizeof-pointer-memaccess",
+            ],
+        },
+        linux: {
+            static_libs: [
+                "libprocinfo",
             ],
         },
         windows: {
@@ -1118,6 +1128,11 @@ cc_test_host {
         windows: {
             enabled: true,
             shared_libs: ["AdbWinApi"],
+        },
+        linux: {
+            static_libs: [
+                "libprocinfo",
+            ],
         },
     },
     data: [
