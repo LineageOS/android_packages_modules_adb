@@ -98,6 +98,7 @@ cc_defaults {
                 "-luserenv",
                 "-lws2_32",
                 "-lcfgmgr32",
+                "-lole32",
                 "-lsetupapi",
                 "-luser32",
                 "-lwinusb",

@@ -20,6 +20,7 @@
 #include <windows.h>
 
 #include <cfgmgr32.h>
+#include <combaseapi.h>
 #include <dbt.h>
 #include <initguid.h>
 #include <usbioctl.h>
@@ -46,6 +47,7 @@
 #include "client/usb.h"
 #include "transport.h"
 #include "types.h"
+#include "usb_windows_guid.h"
 
 // Setupapi macros conflict with android-base/logging.h. We need to put it at the end.
 #include <setupapi.h>
@@ -53,6 +55,26 @@
 // To emit requests for descriptors (string, device, interface), we use a special "language" value
 // of zero.
 static constexpr int kDescriptorRequest = 0;
+
+// Returns the Android USB device interface GUID.
+static const GUID& GetAndroidUsbGuid() {
+    static GUID guid = [] {
+        // Convert to wstring.
+        std::wstring wide;
+        if (!android::base::UTF8ToWide(ADB_WINDOWS_USB_CLASS_ID_STR, &wide)) {
+            LOG(FATAL) << "Failed to convert Android USB GUID string to wide";
+        }
+
+        // Convert wstring to GUID.
+        GUID g{};
+        if (HRESULT hr = IIDFromString(wide.c_str(), &g); hr != S_OK) {
+            LOG(FATAL) << "IIDFromString failed for Android USB GUID (hr=" << hr << ")";
+        }
+
+        return g;
+    }();
+    return guid;
+}
 
 class WindowsAdbUsbConnection : public AdbUsbNative {
   public:
@@ -635,14 +657,14 @@ static void process_usb_device(const std::string& device_path) {
 static void scan_usb_devices() {
     ULONG device_interface_list_size = 0;
     if (CM_Get_Device_Interface_List_SizeW(&device_interface_list_size,
-                                           (LPGUID)&GUID_DEVINTERFACE_USB_DEVICE, nullptr,
+                                           (LPGUID)&GetAndroidUsbGuid(), nullptr,
                                            CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) {
         VLOG(USB) << "Failed to get device interface list size: " << GetLastErrorString();
         return;
     }
 
     std::vector<wchar_t> device_interface_list(device_interface_list_size);
-    if (CM_Get_Device_Interface_ListW((LPGUID)&GUID_DEVINTERFACE_USB_DEVICE, nullptr,
+    if (CM_Get_Device_Interface_ListW((LPGUID)&GetAndroidUsbGuid(), nullptr,
                                       device_interface_list.data(), device_interface_list_size,
                                       CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) {
         VLOG(USB) << "Failed to get device interface list: " << GetLastErrorString();
@@ -721,7 +743,7 @@ static void MessageLoopThread() {
 
     DEV_BROADCAST_DEVICEINTERFACE_A filter = {sizeof(DEV_BROADCAST_DEVICEINTERFACE_A)};
     filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
-    filter.dbcc_classguid = GUID_DEVINTERFACE_USB_DEVICE;
+    filter.dbcc_classguid = GetAndroidUsbGuid();
 
     g_usb_monitor.device_notify_handle = RegisterDeviceNotificationA(
             g_usb_monitor.windows_handle, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
