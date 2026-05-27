@@ -98,7 +98,7 @@ static void mdns_tracker_close(asocket* socket) {
     auto* tracker = reinterpret_cast<MdnsTracker*>(socket);
     asocket* peer = socket->peer;
 
-    VLOG(MDNS) << "mdns tracker removed";
+    DLOG(MDNS) << "mdns tracker removed";
     if (peer) {
         peer->peer = nullptr;
         peer->close(peer);
@@ -142,7 +142,7 @@ static void mdns_tracker_ready(asocket* socket) {
 asocket* create_mdns_tracker() {
     CHECK_LOOPER_THREAD();
     auto* tracker = new MdnsTracker();
-    VLOG(MDNS) << "mdns tracker created";
+    DLOG(MDNS) << "mdns tracker created";
 
     tracker->socket_.enqueue = device_tracker_enqueue;
     tracker->socket_.ready = mdns_tracker_ready;

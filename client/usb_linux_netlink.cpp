@@ -19,7 +19,7 @@
 #include "adb_trace.h"
 
 NetlinkUdevMessage::NetlinkUdevMessage(const char* buffer, ssize_t len) {
-    VLOG(USB) << "\nNetlink: NEW MESSAGE";
+    DLOG(USB) << "\nNetlink: NEW MESSAGE";
     if (len <= 0) {
         return;
     }
@@ -59,7 +59,7 @@ NetlinkUdevMessage::NetlinkUdevMessage(const char* buffer, ssize_t len) {
             continue;
         }
 
-        VLOG(USB) << "Netlink: '" << key << "' = '" << value << "'";
+        DLOG(USB) << "Netlink: '" << key << "' = '" << value << "'";
         attrs_[std::move(key)] = std::move(value);
     }
 }

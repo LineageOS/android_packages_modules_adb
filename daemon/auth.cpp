@@ -307,7 +307,7 @@ void adbd_auth_init() {
 }
 
 void send_auth_request(atransport* t) {
-    VLOG(AUTH) << "Calling send_auth_request...";
+    DLOG(AUTH) << "Calling send_auth_request...";
 
     if (!adbd_auth_generate_token(t->token, sizeof(t->token))) {
         PLOG(ERROR) << "Error generating token";
@@ -323,19 +323,19 @@ void send_auth_request(atransport* t) {
 }
 
 void adbd_auth_verified(atransport* t) {
-    VLOG(AUTH) << "adb client authorized";
+    DLOG(AUTH) << "adb client authorized";
     handle_online(t);
     send_connect(t);
 }
 
 static void adb_disconnected(void* unused, atransport* t) {
-    VLOG(AUTH) << "ADB disconnect";
+    DLOG(AUTH) << "ADB disconnect";
     CHECK(t->auth_id.has_value());
     adbd_auth_notify_disconnect(auth_ctx, t->auth_id.value());
 }
 
 void adbd_auth_confirm_key(atransport* t) {
-    VLOG(AUTH) << "prompting user to authorize key";
+    DLOG(AUTH) << "prompting user to authorize key";
     t->AddDisconnect(&adb_disconnect);
     if (adbd_auth_prompt_user_with_id) {
         t->auth_id = adbd_auth_prompt_user_with_id(auth_ctx, t->auth_key.data(), t->auth_key.size(),
@@ -353,19 +353,19 @@ void adbd_notify_framework_connected_key(atransport* t) {
 int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
     if (!auth_required) {
         // Any key will do.
-        VLOG(AUTH) << __func__ << ": auth not required";
+        DLOG(AUTH) << __func__ << ": auth not required";
         return 1;
     }
 
     bool authorized = false;
     X509* cert = X509_STORE_CTX_get0_cert(ctx);
     if (cert == nullptr) {
-        VLOG(AUTH) << "got null x509 certificate";
+        DLOG(AUTH) << "got null x509 certificate";
         return 0;
     }
     bssl::UniquePtr<EVP_PKEY> evp_pkey(X509_get_pubkey(cert));
     if (evp_pkey == nullptr) {
-        VLOG(AUTH) << "got null evp_pkey from x509 certificate";
+        DLOG(AUTH) << "got null evp_pkey from x509 certificate";
         return 0;
     }
 
@@ -390,10 +390,10 @@ int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
         EVP_PKEY_set1_RSA(known_evp.get(), key);
         int cmp_result = EVP_PKEY_cmp(known_evp.get(), evp_pkey.get());
         if (cmp_result == 1) {
-            VLOG(AUTH) << "Matched auth_key=" << public_key;
+            DLOG(AUTH) << "Matched auth_key=" << public_key;
             verified = true;
         } else {
-            VLOG(AUTH) << "auth_key doesn't match [" << public_key << "] EVP_PKEY_cmp returned "
+            DLOG(AUTH) << "auth_key doesn't match [" << public_key << "] EVP_PKEY_cmp returned "
                        << cmp_result;
         }
         RSA_free(key);
@@ -445,7 +445,7 @@ void adbd_auth_tls_handshake(atransport* t) {
                 return;
             }
 
-            VLOG(AUTH) << "auth_key=" << auth_key;
+            DLOG(AUTH) << "auth_key=" << auth_key;
             if (t->IsTcpDevice()) {
                 t->auth_key = auth_key;
                 adbd_wifi_secure_connect(t);

@@ -223,16 +223,16 @@ static void client_socket_thread(std::string_view) {
         // Try connecting retry ports.
         std::vector<RetryPort> next_ports;
         for (auto& port : ports) {
-            VLOG(TRANSPORT) << "retry port " << port.port << ", last retry_count "
+            DLOG(TRANSPORT) << "retry port " << port.port << ", last retry_count "
                             << port.retry_count;
             if (connect_emulator(port.port)) {
-                VLOG(TRANSPORT) << "retry port " << port.port << " successfully";
+                DLOG(TRANSPORT) << "retry port " << port.port << " successfully";
                 continue;
             }
             if (--port.retry_count > 0) {
                 next_ports.push_back(port);
             } else {
-                VLOG(TRANSPORT) << "stop retrying port " << port.port;
+                DLOG(TRANSPORT) << "stop retrying port " << port.port;
             }
         }
 
@@ -245,7 +245,7 @@ static void client_socket_thread(std::string_view) {
 }
 
 void init_emulator_scanner(const std::string& addr) {
-    VLOG(TRANSPORT) << "Starting emulator scanner on '" << addr << "'";
+    DLOG(TRANSPORT) << "Starting emulator scanner on '" << addr << "'";
     std::thread(client_socket_thread, addr).detach();
     adb_local_transport_max_port_env_override();
 }
@@ -255,7 +255,7 @@ struct EmulatorConnection : public FdConnection {
         : FdConnection(std::move(fd)), local_port_(local_port) {}
 
     ~EmulatorConnection() {
-        VLOG(TRANSPORT) << "remote_close, local_port = " << local_port_;
+        DLOG(TRANSPORT) << "remote_close, local_port = " << local_port_;
         std::unique_lock<std::mutex> lock(retry_ports_lock);
         RetryPort port;
         port.port = local_port_;

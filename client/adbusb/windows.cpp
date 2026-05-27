@@ -90,7 +90,7 @@ class WindowsAdbUsbConnection : public AdbUsbNative {
           negotiated_speed_(negotiated_speed) {}
 
     ~WindowsAdbUsbConnection() {
-        VLOG(USB) << "~WindowsAdbUsbConnection()";
+        DLOG(USB) << "~WindowsAdbUsbConnection()";
         Kick();
     }
 
@@ -157,13 +157,13 @@ static std::vector<uint8_t> get_string_descriptor_bytes(WINUSB_INTERFACE_HANDLE 
     // Read the first 2 bytes to get the full bLength.
     if (!WinUsb_GetDescriptor(winusb_handle, USB_STRING_DESCRIPTOR_TYPE, index, language_id,
                               (PUCHAR)&header, sizeof(header), &transferred)) {
-        VLOG(USB) << "Failed to get string descriptor header (index: " << (int)index
+        DLOG(USB) << "Failed to get string descriptor header (index: " << (int)index
                   << ", language: " << language_id << "): " << GetLastErrorString();
         return {};
     }
 
     if (transferred < sizeof(header) || header.bLength < 2) {
-        VLOG(USB) << "String descriptor header is too small or malformed (index: " << (int)index
+        DLOG(USB) << "String descriptor header is too small or malformed (index: " << (int)index
                   << ", language: " << language_id << ", length: " << (int)header.bLength << ")";
         return {};
     }
@@ -171,7 +171,7 @@ static std::vector<uint8_t> get_string_descriptor_bytes(WINUSB_INTERFACE_HANDLE 
     std::vector<uint8_t> buffer(header.bLength);
     if (!WinUsb_GetDescriptor(winusb_handle, USB_STRING_DESCRIPTOR_TYPE, index, language_id,
                               buffer.data(), (ULONG)buffer.size(), &transferred)) {
-        VLOG(USB) << "Failed to get full string descriptor (index: " << (int)index
+        DLOG(USB) << "Failed to get full string descriptor (index: " << (int)index
                   << ", language: " << language_id << "): " << GetLastErrorString();
         return {};
     }
@@ -186,7 +186,7 @@ static std::vector<USHORT> get_supported_languages(WINUSB_INTERFACE_HANDLE winus
     auto buffer = get_string_descriptor_bytes(winusb_handle, 0, kDescriptorRequest);
 
     if (buffer.size() < 4) {
-        VLOG(USB) << "Failed to get supported languages: descriptor too small (size: "
+        DLOG(USB) << "Failed to get supported languages: descriptor too small (size: "
                   << buffer.size() << ")";
         return {};
     }
@@ -208,7 +208,7 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     // Get the BOS header to find out the total length of all capability descriptors
     if (!WinUsb_GetDescriptor(hInterface, USB_BOS_DESCRIPTOR_TYPE, 0, 0, (PUCHAR)&bosHeader,
                               sizeof(bosHeader), &transferred)) {
-        VLOG(USB) << "Failed to get BOS header. Error: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get BOS header. Error: " << GetLastErrorString();
         return 0;
     }
 
@@ -216,7 +216,7 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     std::vector<uint8_t> bosBuffer(bosHeader.wTotalLength);
     if (!WinUsb_GetDescriptor(hInterface, USB_BOS_DESCRIPTOR_TYPE, 0, 0, bosBuffer.data(),
                               (ULONG)bosBuffer.size(), &transferred)) {
-        VLOG(USB) << "Failed to get full BOS descriptor. Error: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get full BOS descriptor. Error: " << GetLastErrorString();
         return 0;
     }
 
@@ -229,7 +229,7 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     uint8_t* end = ptr + transferred;
 
     if (transferred < sizeof(USB_BOS_DESCRIPTOR)) {
-        VLOG(USB) << "BOS descriptor too small. Malformed.";
+        DLOG(USB) << "BOS descriptor too small. Malformed.";
         return 480;
     }
 
@@ -240,20 +240,20 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
         size_t remaining_data = static_cast<size_t>(end - ptr);
 
         if (remaining_data < sizeof(USB_COMMON_DESCRIPTOR)) {
-            VLOG(USB) << "BOS descriptor parsing reached end prematurely. Breaking";
+            DLOG(USB) << "BOS descriptor parsing reached end prematurely. Breaking";
             break;
         }
 
         PUSB_DEVICE_CAPABILITY_DESCRIPTOR cap = (PUSB_DEVICE_CAPABILITY_DESCRIPTOR)ptr;
 
         if (cap->bLength == 0) {
-            VLOG(USB) << "Received BOS capability descriptor with length 0. This is malformed. "
+            DLOG(USB) << "Received BOS capability descriptor with length 0. This is malformed. "
                          "Breaking";
             break;
         }
 
         if (cap->bLength > remaining_data) {
-            VLOG(USB) << "BOS capability descriptor length overflow. This is malformed. Breaking";
+            DLOG(USB) << "BOS capability descriptor length overflow. This is malformed. Breaking";
             break;
         }
 
@@ -287,7 +287,7 @@ static std::string get_string_descriptor(WINUSB_INTERFACE_HANDLE winusb_handle,
     }
 
     if (buffer.size() <= 2) {
-        VLOG(USB) << "Failed to get valid string descriptor for index " << (int)index;
+        DLOG(USB) << "Failed to get valid string descriptor for index " << (int)index;
         return "";
     }
 
@@ -301,7 +301,7 @@ int WindowsAdbUsbConnection::Write(const void* data, int len) {
     ULONG bytes_written = 0;
     if (!WinUsb_WritePipe(winusb_handle_, bulk_out_pipe_, (PUCHAR)data, len, &bytes_written,
                           nullptr)) {
-        VLOG(USB) << "usb_write failed: " << GetLastErrorString();
+        DLOG(USB) << "usb_write failed: " << GetLastErrorString();
         return -1;
     }
 
@@ -310,35 +310,35 @@ int WindowsAdbUsbConnection::Write(const void* data, int len) {
     // endpoint capacity. Instead we ask WinUSB to do it for us with SHORT_PACKET_TERMINATE
     // option on the out pipe.
 
-    VLOG(USB) << "Send " << bytes_written << " bytes";
+    DLOG(USB) << "Send " << bytes_written << " bytes";
     return bytes_written;
 }
 
 int WindowsAdbUsbConnection::Read(void* data, int len) {
-    VLOG(USB) << "Reading...";
+    DLOG(USB) << "Reading...";
     ULONG bytes_read = 0;
     if (!WinUsb_ReadPipe(winusb_handle_, bulk_in_pipe_, (PUCHAR)data, len, &bytes_read, nullptr)) {
-        VLOG(USB) << "usb_read failed: " << GetLastErrorString();
+        DLOG(USB) << "usb_read failed: " << GetLastErrorString();
         return -1;
     }
-    VLOG(USB) << "Read " << bytes_read << " bytes";
+    DLOG(USB) << "Read " << bytes_read << " bytes";
     return bytes_read;
 }
 
 void WindowsAdbUsbConnection::Reset() {
-    VLOG(USB) << "Resetting USB device" << device_path_;
+    DLOG(USB) << "Resetting USB device" << device_path_;
     Kick();
 }
 
 void WindowsAdbUsbConnection::Kick() {
-    VLOG(USB) << "Kicking USB device";
+    DLOG(USB) << "Kicking USB device";
     if (winusb_handle_) {
-        VLOG(USB) << "Freeing winusb handle";
+        DLOG(USB) << "Freeing winusb handle";
         WinUsb_Free(winusb_handle_);
         winusb_handle_ = nullptr;
     }
     if (device_handle_ != INVALID_HANDLE_VALUE && device_handle_ != nullptr) {
-        VLOG(USB) << "Closing device handle";
+        DLOG(USB) << "Closing device handle";
         CloseHandle(device_handle_);
         device_handle_ = INVALID_HANDLE_VALUE;
     }
@@ -365,7 +365,7 @@ static std::string get_instanceId_from_path(const char* devicePath) {
                                              DIGCF_ALLCLASSES | DIGCF_DEVICEINTERFACE);
 
     if (hDevInfo == INVALID_HANDLE_VALUE) {
-        VLOG(USB) << "SetupDiGetClassDevsA failed: " << GetLastErrorString();
+        DLOG(USB) << "SetupDiGetClassDevsA failed: " << GetLastErrorString();
         return "";
     }
 
@@ -409,7 +409,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     CONFIGRET cr;
     if ((cr = CM_Locate_DevNodeA(&devInst, (DEVINSTID_A)deviceInstanceId.c_str(),
                                  CM_LOCATE_DEVNODE_NORMAL)) != CR_SUCCESS) {
-        VLOG(USB) << "Could not locate device node. CR: " << cr;
+        DLOG(USB) << "Could not locate device node. CR: " << cr;
         return 0;
     }
 
@@ -418,20 +418,20 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     DWORD propertySize = sizeof(portNumber);
     if ((cr = CM_Get_DevNode_Registry_PropertyA(devInst, CM_DRP_ADDRESS, nullptr, &portNumber,
                                                 &propertySize, 0)) != CR_SUCCESS) {
-        VLOG(USB) << "Could not get port number. CR: " << cr;
+        DLOG(USB) << "Could not get port number. CR: " << cr;
         return 0;
     }
 
     // Get Parent Hub
     DEVINST parentDevInst;
     if ((cr = CM_Get_Parent(&parentDevInst, devInst, 0)) != CR_SUCCESS) {
-        VLOG(USB) << "Could not get parent hub. CR: " << cr;
+        DLOG(USB) << "Could not get parent hub. CR: " << cr;
         return 0;
     }
 
     char parentId[MAX_DEVICE_ID_LEN];
     if ((cr = CM_Get_Device_IDA(parentDevInst, parentId, MAX_DEVICE_ID_LEN, 0)) != CR_SUCCESS) {
-        VLOG(USB) << "Could not get parent ID. CR: " << cr;
+        DLOG(USB) << "Could not get parent ID. CR: " << cr;
         return 0;
     }
 
@@ -440,7 +440,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
             &GUID_DEVINTERFACE_USB_HUB, parentId, nullptr, DIGCF_DEVICEINTERFACE | DIGCF_PRESENT));
 
     if (hub_device_info.get() == INVALID_HANDLE_VALUE) {
-        VLOG(USB) << "Could not open hub: " << GetLastErrorString();
+        DLOG(USB) << "Could not open hub: " << GetLastErrorString();
         return 0;
     }
 
@@ -448,7 +448,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     SP_DEVICE_INTERFACE_DATA interfaceData = {sizeof(SP_DEVICE_INTERFACE_DATA)};
     if (!SetupDiEnumDeviceInterfaces(hub_device_info.get(), nullptr, &GUID_DEVINTERFACE_USB_HUB, 0,
                                      &interfaceData)) {
-        VLOG(USB) << "Failed to enum hub interfaces: " << GetLastErrorString();
+        DLOG(USB) << "Failed to enum hub interfaces: " << GetLastErrorString();
         return 0;
     }
 
@@ -457,7 +457,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     if (!SetupDiGetDeviceInterfaceDetailA(hub_device_info.get(), &interfaceData, nullptr, 0,
                                           &requiredSize, nullptr)) {
         if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
-            VLOG(USB) << "Error in querying interface detail dry-run: " << GetLastErrorString();
+            DLOG(USB) << "Error in querying interface detail dry-run: " << GetLastErrorString();
             return 0;
         }
     }
@@ -469,7 +469,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
 
     if (!SetupDiGetDeviceInterfaceDetailA(hub_device_info.get(), &interfaceData, detailData,
                                           requiredSize, nullptr, nullptr)) {
-        VLOG(USB) << "Failed to get device interface detail: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get device interface detail: " << GetLastErrorString();
         return 0;
     }
 
@@ -479,7 +479,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
                         OPEN_EXISTING, 0, nullptr));
 
     if (hub_handle.get() == INVALID_HANDLE_VALUE) {
-        VLOG(USB) << "Failed to open hub handle.";
+        DLOG(USB) << "Failed to open hub handle.";
         return 0;
     }
 
@@ -493,7 +493,7 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     if (!DeviceIoControl(hub_handle.get(), IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2,
                          &connInfo, sizeof(connInfo), &connInfo, sizeof(connInfo), &bytesReturned,
                          nullptr)) {
-        VLOG(USB) << "DeviceIoControl failed: " << GetLastErrorString();
+        DLOG(USB) << "DeviceIoControl failed: " << GetLastErrorString();
         return 0;
     }
 
@@ -509,21 +509,21 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
 }
 
 static void process_usb_device(const std::string& device_path) {
-    VLOG(USB) << "Processing USB device: " << device_path;
+    DLOG(USB) << "Processing USB device: " << device_path;
 
     std::unique_ptr<void, HandleDeleter> device_handle(CreateFileA(
             device_path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
             nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr));
 
     if (device_handle.get() == INVALID_HANDLE_VALUE) {
-        VLOG(USB) << "Failed to open device handle for " << device_path << ": "
+        DLOG(USB) << "Failed to open device handle for " << device_path << ": "
                   << GetLastErrorString();
         return;
     }
 
     WINUSB_INTERFACE_HANDLE temp_winusb_handle;
     if (!WinUsb_Initialize(device_handle.get(), &temp_winusb_handle)) {
-        VLOG(USB) << "WinUsb_Initialize failed for " << device_path << ": " << GetLastErrorString();
+        DLOG(USB) << "WinUsb_Initialize failed for " << device_path << ": " << GetLastErrorString();
         return;
     }
     std::unique_ptr<void, WinUsbHandleDeleter> winusb_handle(temp_winusb_handle);
@@ -538,7 +538,7 @@ static void process_usb_device(const std::string& device_path) {
     if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_DEVICE_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, (PUCHAR)&device_desc, sizeof(device_desc),
                               &length)) {
-        VLOG(USB) << "Failed to get device descriptor: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get device descriptor: " << GetLastErrorString();
         return;
     }
 
@@ -551,7 +551,7 @@ static void process_usb_device(const std::string& device_path) {
     if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, (PUCHAR)&config_header, sizeof(config_header),
                               &bytes_returned)) {
-        VLOG(USB) << "Failed to get configuration descriptor header: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get configuration descriptor header: " << GetLastErrorString();
         return;
     }
 
@@ -561,7 +561,7 @@ static void process_usb_device(const std::string& device_path) {
     if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, buffer.data(), (ULONG)buffer.size(),
                               &bytes_returned)) {
-        VLOG(USB) << "Failed to get full configuration descriptor: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get full configuration descriptor: " << GetLastErrorString();
         return;
     }
 
@@ -575,12 +575,12 @@ static void process_usb_device(const std::string& device_path) {
     while (bufptr < bufend) {
         uint8_t descriptorLength = bufptr[0];
         if (descriptorLength == 0) {
-            VLOG(USB) << "Received descriptor with length 0. This is malformed. Breaking";
+            DLOG(USB) << "Received descriptor with length 0. This is malformed. Breaking";
             break;
         }
 
         if (descriptorLength > bufend - bufptr) {
-            VLOG(USB) << "Descriptor length overflow. This is malformed. Breaking";
+            DLOG(USB) << "Descriptor length overflow. This is malformed. Breaking";
             break;
         }
 
@@ -599,12 +599,12 @@ static void process_usb_device(const std::string& device_path) {
         }
 
         if (interface_desc->bInterfaceProtocol != ADB_PROTOCOL) {
-            VLOG(USB) << "Found ADB interface but wrong protocol: "
+            DLOG(USB) << "Found ADB interface but wrong protocol: "
                       << (int)interface_desc->bInterfaceProtocol;
             return;
         }
 
-        VLOG(USB) << "Found ADB interface";
+        DLOG(USB) << "Found ADB interface";
 
         uint8_t bulk_in_pipe = 0;
         uint8_t bulk_out_pipe = 0;
@@ -627,23 +627,23 @@ static void process_usb_device(const std::string& device_path) {
                 UCHAR enable_zlp = TRUE;  // Set to TRUE (1)
                 if (!WinUsb_SetPipePolicy(winusb_handle.get(), bulk_out_pipe,
                                           SHORT_PACKET_TERMINATE, sizeof(UCHAR), &enable_zlp)) {
-                    VLOG(USB) << "Failed to set ZLP policy: " << GetLastErrorString();
+                    DLOG(USB) << "Failed to set ZLP policy: " << GetLastErrorString();
                     return;
                 }
             }
         }
 
         if (bulk_in_pipe == 0 || bulk_out_pipe == 0) {
-            VLOG(USB) << "Could not find bulk in or bulk out pipe.";
+            DLOG(USB) << "Could not find bulk in or bulk out pipe.";
             return;
         }
 
-        VLOG(USB) << "Creating WindowsAdbUsbConnection with the following attributes:";
-        VLOG(USB) << "  device_path: " << device_path;
-        VLOG(USB) << "  bulk_in_pipe: " << (int)bulk_in_pipe;
-        VLOG(USB) << "  bulk_out_pipe: " << (int)bulk_out_pipe;
-        VLOG(USB) << "  max_speed: " << max_speed;
-        VLOG(USB) << "  negotiated_speed: " << negotiated_speed;
+        DLOG(USB) << "Creating WindowsAdbUsbConnection with the following attributes:";
+        DLOG(USB) << "  device_path: " << device_path;
+        DLOG(USB) << "  bulk_in_pipe: " << (int)bulk_in_pipe;
+        DLOG(USB) << "  bulk_out_pipe: " << (int)bulk_out_pipe;
+        DLOG(USB) << "  max_speed: " << max_speed;
+        DLOG(USB) << "  negotiated_speed: " << negotiated_speed;
 
         auto bc = std::make_unique<AdbUsbConnection>(std::make_unique<WindowsAdbUsbConnection>(
                 device_path, device_handle.release(), winusb_handle.release(), bulk_in_pipe,
@@ -659,7 +659,7 @@ static void scan_usb_devices() {
     if (CM_Get_Device_Interface_List_SizeW(&device_interface_list_size,
                                            (LPGUID)&GetAndroidUsbGuid(), nullptr,
                                            CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) {
-        VLOG(USB) << "Failed to get device interface list size: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get device interface list size: " << GetLastErrorString();
         return;
     }
 
@@ -667,7 +667,7 @@ static void scan_usb_devices() {
     if (CM_Get_Device_Interface_ListW((LPGUID)&GetAndroidUsbGuid(), nullptr,
                                       device_interface_list.data(), device_interface_list_size,
                                       CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) {
-        VLOG(USB) << "Failed to get device interface list: " << GetLastErrorString();
+        DLOG(USB) << "Failed to get device interface list: " << GetLastErrorString();
         return;
     }
 
@@ -712,10 +712,10 @@ static LRESULT CALLBACK messageLoopProcessor(HWND hWnd, UINT message, WPARAM wPa
     std::string device_path = device_info->dbcc_name;
 
     if (wParam == DBT_DEVICEARRIVAL) {
-        VLOG(USB) << "[+] Device Arrival: " << device_path;
+        DLOG(USB) << "[+] Device Arrival: " << device_path;
         process_usb_device(device_path);
     } else {
-        VLOG(USB) << "[-] Device Removed: " << device_path;
+        DLOG(USB) << "[-] Device Removed: " << device_path;
     }
 
     return DefWindowProcA(hWnd, message, wParam, lParam);
@@ -730,14 +730,14 @@ static void MessageLoopThread() {
     wx.cbSize = sizeof(WNDCLASSEXA);
 
     if (!RegisterClassExA(&wx)) {
-        VLOG(USB) << "RegisterClassExA failed: " << GetLastErrorString();
+        DLOG(USB) << "RegisterClassExA failed: " << GetLastErrorString();
         return;
     }
 
     g_usb_monitor.windows_handle = CreateWindowExA(0, wx.lpszClassName, "ADB USB Monitor", 0, 0, 0,
                                                    0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
     if (g_usb_monitor.windows_handle == nullptr) {
-        VLOG(USB) << "CreateWindowExA failed: " << GetLastErrorString();
+        DLOG(USB) << "CreateWindowExA failed: " << GetLastErrorString();
         return;
     }
 
@@ -749,7 +749,7 @@ static void MessageLoopThread() {
             g_usb_monitor.windows_handle, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
 
     if (!g_usb_monitor.device_notify_handle) {
-        VLOG(USB) << "RegisterDeviceNotification failed: " << GetLastErrorString();
+        DLOG(USB) << "RegisterDeviceNotification failed: " << GetLastErrorString();
         return;
     }
 
@@ -758,7 +758,7 @@ static void MessageLoopThread() {
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
-    VLOG(USB) << "GetMessage failed: " << GetLastErrorString() << ". Breaking hotplug loop";
+    DLOG(USB) << "GetMessage failed: " << GetLastErrorString() << ". Breaking hotplug loop";
 }
 
 static void start_monitor() {
@@ -769,7 +769,7 @@ static void start_monitor() {
 
 namespace libadbusbconnection {
 void init() {
-    VLOG(USB) << "Initializing libadbusbconnection";
+    DLOG(USB) << "Initializing libadbusbconnection";
     scan_usb_devices();
     adb_notify_device_scan_complete();
     start_monitor();

@@ -19,12 +19,12 @@
 #include "adb_trace.h"
 
 int AdbUsbConnection::ReadMessage(amessage* msg) {
-    VLOG(USB) << "UsbReadMessage";
+    DLOG(USB) << "UsbReadMessage";
     return native_->Read(msg, sizeof(*msg));
 }
 
 int AdbUsbConnection::ReadPayload(apacket* p) {
-    VLOG(USB) << "UsbReadPayload(" << p->msg.data_length << ")";
+    DLOG(USB) << "UsbReadPayload(" << p->msg.data_length << ")";
 
     if (p->msg.data_length > MAX_PAYLOAD) {
         return -1;
@@ -37,11 +37,11 @@ int AdbUsbConnection::ReadPayload(apacket* p) {
 bool AdbUsbConnection::Read(apacket* p) {
     int n = ReadMessage(&p->msg);
     if (n < 0) {
-        VLOG(USB) << "AdbUsbConnection: read terminated (message)";
+        DLOG(USB) << "AdbUsbConnection: read terminated (message)";
         return false;
     }
     if (static_cast<size_t>(n) != sizeof(p->msg)) {
-        VLOG(USB) << "AdbUsbConnection: read received unexpected header length " << n;
+        DLOG(USB) << "AdbUsbConnection: read received unexpected header length " << n;
         return false;
     }
 

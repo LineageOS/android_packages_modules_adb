@@ -203,11 +203,11 @@ void handle_online(atransport *t)
 void handle_offline(atransport *t)
 {
     if (t->GetConnectionState() == kCsOffline) {
-        VLOG(ADB) << t->serial_name() << ": already offline";
+        DLOG(ADB) << t->serial_name() << ": already offline";
         return;
     }
 
-    VLOG(ADB) << t->serial_name() << ": offline";
+    DLOG(ADB) << t->serial_name() << ": offline";
 
 #if !ADB_HOST && defined(__ANDROID__)
     DecrementActiveConnections();
@@ -435,7 +435,7 @@ static void handle_new_connection(atransport* t, apacket* p) {
 }
 
 void handle_packet(apacket* p, atransport* t) {
-    VLOG(PACKETS) << std::format("packet <-- {}{}{}{}", ((char*)(&(p->msg.command)))[0],
+    DLOG(PACKETS) << std::format("packet <-- {}{}{}{}", ((char*)(&(p->msg.command)))[0],
                                  ((char*)(&(p->msg.command)))[1], ((char*)(&(p->msg.command)))[2],
                                  ((char*)(&(p->msg.command)))[3]);
 
@@ -538,13 +538,13 @@ void handle_packet(apacket* p, atransport* t) {
         s->peer->peer = s;
 
         if (t->SupportsDelayedAck()) {
-            VLOG(PACKETS) << "delayed ack available: send buffer = " << send_bytes;
+            DLOG(PACKETS) << "delayed ack available: send buffer = " << send_bytes;
             s->available_send_bytes = send_bytes;
 
             // TODO: Make this adjustable at connection time?
             send_ready(s->id, s->peer->id, t, INITIAL_DELAYED_ACK_BYTES);
         } else {
-            VLOG(PACKETS) << "delayed ack unavailable";
+            DLOG(PACKETS) << "delayed ack unavailable";
             send_ready(s->id, s->peer->id, t, 0);
         }
 
@@ -1296,7 +1296,7 @@ HostRequestResult handle_host_request(std::string_view service, TransportType ty
         }
     }
 
-    VLOG(SERVICES) << "handle_host_request(" << service << ")";
+    DLOG(SERVICES) << "handle_host_request(" << service << ")";
 
     // Transport selection:
     if (service.starts_with("transport") || service.starts_with("tport:")) {

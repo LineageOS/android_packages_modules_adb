@@ -24,7 +24,7 @@ APacketReader::APacketReader() {
 }
 
 void APacketReader::add_packet(std::unique_ptr<apacket> packet) {
-    VLOG(USB) << "Got packet " << command_to_string(packet->msg.command)
+    DLOG(USB) << "Got packet " << command_to_string(packet->msg.command)
               << ", size=" << packet->msg.data_length;
     packets_.emplace_back(std::move(packet));
     prepare_for_next_packet();
@@ -35,7 +35,7 @@ APacketReader::AddResult APacketReader::add_bytes(Block&& block) noexcept {
         return OK;
     }
 
-    VLOG(USB) << "Received " << block.remaining() << " bytes";
+    DLOG(USB) << "Received " << block.remaining() << " bytes";
 
     header_.fillFrom(block);
     if (!header_.is_full()) {
@@ -48,7 +48,7 @@ APacketReader::AddResult APacketReader::add_bytes(Block&& block) noexcept {
 
     // Is the packet buggy?
     if (m->data_length > MAX_PAYLOAD) {
-        VLOG(USB) << "Payload > " << MAX_PAYLOAD;
+        DLOG(USB) << "Payload > " << MAX_PAYLOAD;
         prepare_for_next_packet();
         return ERROR;
     }
@@ -66,7 +66,7 @@ APacketReader::AddResult APacketReader::add_bytes(Block&& block) noexcept {
     // but no payload. The odds of using a fast (std::move) are good but we don't know yet. If
     // there is nothing remaining, wait until payload packet shows up.
     if (block.remaining() == 0) {
-        VLOG(USB) << "Packet " << command_to_string(m->command) << " needs " << m->data_length
+        DLOG(USB) << "Packet " << command_to_string(m->command) << " needs " << m->data_length
                   << " bytes.";
         return OK;
     }
@@ -81,12 +81,12 @@ APacketReader::AddResult APacketReader::add_bytes(Block&& block) noexcept {
         if (block.position() == 0 && block.remaining() == packet_->msg.data_length) {
             // The block is exactly the expected size and nothing was read from it.
             // Move it and we are done.
-            VLOG(USB) << "Zero-copy";
+            DLOG(USB) << "Zero-copy";
             packet_->payload = std::move(block);
             add_packet(std::move(packet_));
             return OK;
         } else {
-            VLOG(USB) << "Falling back: Allocating block " << packet_->msg.data_length;
+            DLOG(USB) << "Falling back: Allocating block " << packet_->msg.data_length;
             packet_->payload.resize(packet_->msg.data_length);
         }
     }
@@ -99,12 +99,12 @@ APacketReader::AddResult APacketReader::add_bytes(Block&& block) noexcept {
         packet_->payload.rewind();
         add_packet(std::move(packet_));
     } else {
-        VLOG(USB) << "Need " << packet_->payload.remaining() << " bytes to full packet";
+        DLOG(USB) << "Need " << packet_->payload.remaining() << " bytes to full packet";
     }
 
     // If we still have more data, start parsing the next packet via recursion.
     if (block.remaining() > 0) {
-        VLOG(USB) << "Detected block with merged payload-header (remaining=" << block.remaining()
+        DLOG(USB) << "Detected block with merged payload-header (remaining=" << block.remaining()
                   << " bytes)";
         return add_bytes(std::move(block));
     }
