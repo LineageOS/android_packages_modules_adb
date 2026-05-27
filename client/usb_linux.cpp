@@ -183,7 +183,7 @@ static void process_usb_device(const std::string& dev_name,
         return;
     }
 
-    TLOG(USB) << android::base::StringPrintf("[ %s is V:%04x P:%04x ]", dev_name.c_str(),
+    VLOG(USB) << android::base::StringPrintf("[ %s is V:%04x P:%04x ]", dev_name.c_str(),
                                              device->idVendor, device->idProduct);
 
     // should have config descriptor next
@@ -209,7 +209,7 @@ static void process_usb_device(const std::string& dev_name,
                 break;
             }
 
-            TLOG(USB) << android::base::StringPrintf(
+            VLOG(USB) << android::base::StringPrintf(
                     "bInterfaceClass: %d,  bInterfaceSubClass: %d,"
                     "bInterfaceProtocol: %d, bNumEndpoints: %d",
                     interface->bInterfaceClass, interface->bInterfaceSubClass,
@@ -311,7 +311,7 @@ static void process_usb_device(const std::string& dev_name,
 
 static int usb_bulk_write(usb_handle* h, const void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
-    TLOG(USB) << "++ usb_bulk_write ++";
+    VLOG(USB) << "++ usb_bulk_write ++";
 
     usbdevfs_urb* urb = &h->urb_out;
     memset(urb, 0, sizeof(*urb));
@@ -350,7 +350,7 @@ static int usb_bulk_write(usb_handle* h, const void* data, int len) {
 
 static int usb_bulk_read(usb_handle* h, void* data, int len) {
     std::unique_lock<std::mutex> lock(h->mutex);
-    TLOG(USB) << "++ usb_bulk_read ++";
+    VLOG(USB) << "++ usb_bulk_read ++";
 
     usbdevfs_urb* urb = &h->urb_in;
     memset(urb, 0, sizeof(*urb));
@@ -371,7 +371,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
 
     h->urb_in_busy = true;
     while (true) {
-        TLOG(USB) << "[ reap urb - wait ]";
+        VLOG(USB) << "[ reap urb - wait ]";
         h->reaper_thread = pthread_self();
         int fd = h->fd;
         lock.unlock();
@@ -395,11 +395,11 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
             errno = saved_errno;
             return -1;
         }
-        TLOG(USB) << android::base::StringPrintf("[ urb @%p status = %d, actual = %d ]", out,
+        VLOG(USB) << android::base::StringPrintf("[ urb @%p status = %d, actual = %d ]", out,
                                                  out->status, out->actual_length);
 
         if (out == &h->urb_in) {
-            TLOG(USB) << "[ reap urb - IN complete ]";
+            VLOG(USB) << "[ reap urb - IN complete ]";
             h->urb_in_busy = false;
             if (urb->status != 0) {
                 errno = -urb->status;
@@ -408,7 +408,7 @@ static int usb_bulk_read(usb_handle* h, void* data, int len) {
             return urb->actual_length;
         }
         if (out == &h->urb_out) {
-            TLOG(USB) << "[ reap urb - OUT complete ]";
+            VLOG(USB) << "[ reap urb - OUT complete ]";
             h->urb_out_busy = false;
             h->cv.notify_all();
         }
@@ -430,7 +430,7 @@ static int usb_write_split(usb_handle* h, unsigned char* data, int len) {
 }
 
 int usb_write(usb_handle* h, const void* _data, int len) {
-    TLOG(USB) << "++ usb_write ++";
+    VLOG(USB) << "++ usb_write ++";
 
     unsigned char* data = (unsigned char*)_data;
 
@@ -452,7 +452,7 @@ int usb_write(usb_handle* h, const void* _data, int len) {
         return usb_bulk_write(h, _data, 0) == 0 ? len : -1;
     }
 
-    TLOG(USB) << "-- usb_write --";
+    VLOG(USB) << "-- usb_write --";
     return len;
 }
 
@@ -460,15 +460,15 @@ int usb_read(usb_handle* h, void* _data, int len) {
     unsigned char* data = (unsigned char*)_data;
     int n;
 
-    TLOG(USB) << "++ usb_read ++";
+    VLOG(USB) << "++ usb_read ++";
     int orig_len = len;
     while (len == orig_len) {
         int xfer = len;
 
-        TLOG(USB) << android::base::StringPrintf("[ usb read %d fd = %d], path=%s", xfer, h->fd,
+        VLOG(USB) << android::base::StringPrintf("[ usb read %d fd = %d], path=%s", xfer, h->fd,
                                                  h->path.c_str());
         n = usb_bulk_read(h, data, xfer);
-        TLOG(USB) << android::base::StringPrintf("[ usb read %d ] = %d, path=%s", xfer, n,
+        VLOG(USB) << android::base::StringPrintf("[ usb read %d ] = %d, path=%s", xfer, n,
                                                  h->path.c_str());
         if (n <= 0) {
             if ((errno == ETIMEDOUT) && (h->fd != -1)) {
@@ -484,7 +484,7 @@ int usb_read(usb_handle* h, void* _data, int len) {
         data += n;
     }
 
-    TLOG(USB) << "-- usb_read --";
+    VLOG(USB) << "-- usb_read --";
     return orig_len - len;
 }
 
