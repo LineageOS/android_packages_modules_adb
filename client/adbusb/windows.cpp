@@ -649,7 +649,7 @@ static void process_usb_device(const std::string& device_path) {
                 device_path, device_handle.release(), winusb_handle.release(), bulk_in_pipe,
                 bulk_out_pipe, max_speed, negotiated_speed));
         auto connection(std::make_shared<BlockingConnectionAdapter>(std::move(bc)));
-        register_libusb_transport(connection, serial.c_str(), device_path.c_str(), 1);
+        register_libusb_transport(connection, serial.c_str(), "", 1);
         return;
     }
 }
