@@ -230,7 +230,7 @@ void adb_trace_init(char** argv) {
 
     setup_trace_mask();
 
-    VLOG(ADB) << adb_version();
+    DLOG(ADB) << adb_version();
 }
 
 void adb_trace_enable(AdbTrace trace_tag, android::base::LogSeverity severity) {

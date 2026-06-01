@@ -94,7 +94,7 @@ bool ReadFdExactly(borrowed_fd fd, void* buf, size_t len) {
         }
     }
 
-    VLOG(RWX) << "readx: fd=" << fd.get() << " wanted=" << len0 << " got=" << (len0 - len) << " "
+    DLOG(RWX) << "readx: fd=" << fd.get() << " wanted=" << len0 << " got=" << (len0 - len) << " "
               << dump_hex(reinterpret_cast<const unsigned char*>(buf), len0);
 
     return true;
@@ -104,7 +104,7 @@ bool WriteFdExactly(borrowed_fd fd, const void* buf, size_t len) {
     const char* p = reinterpret_cast<const char*>(buf);
     int r;
 
-    VLOG(RWX) << "writex: fd=" << fd.get() << " len=" << len << " "
+    DLOG(RWX) << "writex: fd=" << fd.get() << " len=" << len << " "
               << dump_hex(reinterpret_cast<const unsigned char*>(buf), len);
 
     while (len > 0) {
@@ -178,7 +178,7 @@ bool ReadOrderlyShutdown(borrowed_fd fd) {
         // data. We don't repeatedly call adb_read() until we get zero because
         // we don't know how long that would take, but we do know that the
         // caller wants to close the socket soon.
-        VLOG(RWX) << "ReadOrderlyShutdown(" << fd.get() << ") unexpectedly read "
+        DLOG(RWX) << "ReadOrderlyShutdown(" << fd.get() << ") unexpectedly read "
                   << dump_hex(buf, result);
         // Shutdown the socket to prevent the caller from reading or writing to
         // it which doesn't make sense if we just read and discarded some data.

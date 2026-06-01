@@ -271,7 +271,7 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc) {
             goto CloseProcess;
         }
 
-        VLOG(JDWP) << "Received JDWP Process info for pid=" << process_info->pid;
+        DLOG(JDWP) << "Received JDWP Process info for pid=" << process_info->pid;
         proc->process = std::move(*process_info);
         jdwp_process_list_updated();
         app_process_list_updated();
@@ -292,7 +292,7 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc) {
 
         proc->out_fds.pop_back();
         if (proc->out_fds.empty()) {
-            VLOG(JDWP) << "Removing FDE_WRITE";
+            DLOG(JDWP) << "Removing FDE_WRITE";
             fdevent_del(proc->fde, FDE_WRITE);
         }
     }
@@ -300,7 +300,7 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc) {
     return;
 
 CloseProcess:
-    VLOG(JDWP) << "Process " << proc->process.pid << " has disconnected";
+    DLOG(JDWP) << "Process " << proc->process.pid << " has disconnected";
     bool debuggable = proc->process.debuggable;
     bool profileable = proc->process.profileable;
     proc->RemoveFromList();
@@ -313,13 +313,13 @@ static bool is_process_in_freezer(const ProcessInfo& info) {
     // use libprocessgroup to make sure we always have the right path.
     std::string path;
     if (!CgroupGetAttributePathForProcess("FreezerState", info.uid, info.pid, path)) {
-        VLOG(JDWP) << std::format("Failed to build frozen path of '{}' (got '{}')", info.pid, path);
+        DLOG(JDWP) << std::format("Failed to build frozen path of '{}' (got '{}')", info.pid, path);
         return false;
     }
 
     std::string content;
     if (!android::base::ReadFileToString(path, &content)) {
-        VLOG(JDWP) << std::format("Failed to read ({})", path);
+        DLOG(JDWP) << std::format("Failed to read ({})", path);
         return false;
     }
 
@@ -344,7 +344,7 @@ static unique_fd send_socket_to_process(JdwpProcess& proc) {
         return unique_fd{};
     }
 
-    VLOG(JDWP) << std::format("socketpair: ({},{})", fds[0], fds[1]);
+    DLOG(JDWP) << std::format("socketpair: ({},{})", fds[0], fds[1]);
     proc.out_fds.emplace_back(fds[1]);
     if (proc.out_fds.size() == 1) {
         fdevent_add(proc.fde, FDE_WRITE);
@@ -354,7 +354,7 @@ static unique_fd send_socket_to_process(JdwpProcess& proc) {
 }
 
 unique_fd create_jdwp_connection_fd(pid_t pid) {
-    VLOG(JDWP) << std::format("looking for pid {} in JDWP process list", pid);
+    DLOG(JDWP) << std::format("looking for pid {} in JDWP process list", pid);
 
     for (auto& proc : _jdwp_list) {
         // Don't allow JDWP connection to a non-debuggable process.

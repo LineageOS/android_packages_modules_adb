@@ -298,7 +298,7 @@ BlockingConnectionAdapter::BlockingConnectionAdapter(std::unique_ptr<BlockingCon
     : underlying_(std::move(connection)) {}
 
 BlockingConnectionAdapter::~BlockingConnectionAdapter() {
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): destructing";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): destructing";
     Stop();
 }
 
@@ -311,7 +311,7 @@ bool BlockingConnectionAdapter::Start() {
     StartReadThread();
 
     write_thread_ = std::thread([this]() {
-        VLOG(ADB) << Serial() << ": write thread spawning";
+        DLOG(ADB) << Serial() << ": write thread spawning";
         while (true) {
             std::unique_lock<std::mutex> lock(mutex_);
             ScopedLockAssertion assume_locked(mutex_);
@@ -340,11 +340,11 @@ bool BlockingConnectionAdapter::Start() {
 
 void BlockingConnectionAdapter::StartReadThread() {
     read_thread_ = std::thread([this]() {
-        VLOG(ADB) << Serial() << ": read thread spawning";
+        DLOG(ADB) << Serial() << ": read thread spawning";
         while (true) {
             auto packet = std::make_unique<apacket>();
             if (!underlying_->Read(packet.get())) {
-                VLOG(ADB) << Serial() << ": read failed";
+                DLOG(ADB) << Serial() << ": read failed";
                 break;
             }
 
@@ -359,7 +359,7 @@ void BlockingConnectionAdapter::StartReadThread() {
             // handshake. So this read thread must stop and resume after the
             // handshake completes otherwise this will interfere in the process.
             if (got_stls_cmd) {
-                VLOG(ADB) << Serial() << ": Received STLS packet. Stopping read thread.";
+                DLOG(ADB) << Serial() << ": Received STLS packet. Stopping read thread.";
                 return;
             }
         }
@@ -381,17 +381,17 @@ void BlockingConnectionAdapter::Reset() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
             return;
         }
 
         if (stopped_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
             return;
         }
     }
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): resetting";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): resetting";
     this->underlying_->Reset();
     Stop();
 }
@@ -400,19 +400,19 @@ void BlockingConnectionAdapter::Stop() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
             return;
         }
 
         if (stopped_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
             return;
         }
 
         stopped_ = true;
     }
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopping";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopping";
 
     this->underlying_->Close();
     this->cv_.notify_one();
@@ -430,7 +430,7 @@ void BlockingConnectionAdapter::Stop() {
     read_thread.join();
     write_thread.join();
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopped";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopped";
     std::call_once(this->error_flag_, [this]() { transport_->HandleError("requested stop"); });
 }
 
@@ -606,7 +606,7 @@ void FdConnection::Close() {
 }
 
 void send_packet(apacket* p, atransport* t) {
-    VLOG(PACKETS) << std::format("packet --> {}{}{}{}", ((char*)(&(p->msg.command)))[0],
+    DLOG(PACKETS) << std::format("packet --> {}{}{}{}", ((char*)(&(p->msg.command)))[0],
                                  ((char*)(&(p->msg.command)))[1], ((char*)(&(p->msg.command)))[2],
                                  ((char*)(&(p->msg.command)))[3]);
 
@@ -618,7 +618,7 @@ void send_packet(apacket* p, atransport* t) {
         p->msg.data_check = calculate_apacket_checksum(p);
     }
 
-    VLOG(TRANSPORT) << dump_packet(t->name.c_str(), "to remote", p);
+    DLOG(TRANSPORT) << dump_packet(t->name.c_str(), "to remote", p);
 
     if (t == nullptr) {
         LOG(FATAL) << "Transport is null";
@@ -780,7 +780,7 @@ void update_transports() {
 #endif  // ADB_HOST
 
 static void fdevent_unregister_transport(atransport* t) {
-    VLOG(TRANSPORT) << "unregistering transport: " << t->name;
+    DLOG(TRANSPORT) << "unregistering transport: " << t->name;
 
     {
         std::lock_guard<std::recursive_mutex> lock(transport_lock);
@@ -796,7 +796,7 @@ static void fdevent_unregister_transport(atransport* t) {
 
 static void fdevent_register_transport(atransport* t) {
     auto state = to_string(t->GetConnectionState());
-    VLOG(TRANSPORT) << "registering: " << t->name << " state=" << state << " type=" << t->type;
+    DLOG(TRANSPORT) << "registering: " << t->name << " state=" << state << " type=" << t->type;
 
     /* don't create transport threads for inaccessible devices */
     if (t->GetConnectionState() != kCsNoPerm) {
@@ -805,22 +805,22 @@ static void fdevent_register_transport(atransport* t) {
 #if ADB_HOST
         if (t->type == kTransportUsb &&
             attached_devices.ShouldStartDetached(*t->connection().get())) {
-            VLOG(TRANSPORT) << "Force-detaching transport:" << t->name;
+            DLOG(TRANSPORT) << "Force-detaching transport:" << t->name;
             t->SetConnectionState(kCsDetached);
         }
 
-        VLOG(TRANSPORT) << "transport:" << t->name << "(" << state << ")";
+        DLOG(TRANSPORT) << "transport:" << t->name << "(" << state << ")";
         if (t->GetConnectionState() != kCsDetached) {
-            VLOG(TRANSPORT) << "Starting transport:" << t->name;
+            DLOG(TRANSPORT) << "Starting transport:" << t->name;
             if (t->connection()->Start()) {
                 send_connect(t);
             } else {
-                VLOG(TRANSPORT) << "transport:" << t->name << " failed to start.";
+                DLOG(TRANSPORT) << "transport:" << t->name << " failed to start.";
                 return;
             }
         }
 #else
-        VLOG(TRANSPORT) << "Starting transport:" << t->name;
+        DLOG(TRANSPORT) << "Starting transport:" << t->name;
         t->connection()->Start();
 #endif
     }
@@ -887,7 +887,7 @@ static void transport_destroy(atransport* t) {
     CHECK(t != nullptr);
 
     std::lock_guard<std::recursive_mutex> lock(transport_lock);
-    VLOG(TRANSPORT) << "destroying transport " << t->serial_name();
+    DLOG(TRANSPORT) << "destroying transport " << t->serial_name();
     t->connection()->Stop();
 #if ADB_HOST
     if (t->IsTcpDevice() && !t->kicked()) {
@@ -1199,7 +1199,7 @@ bool atransport::HandleRead(std::unique_ptr<apacket> p) {
         return false;
     }
 
-    VLOG(TRANSPORT) << dump_packet(name.c_str(), "from remote", p.get());
+    DLOG(TRANSPORT) << dump_packet(name.c_str(), "from remote", p.get());
     apacket* packet = p.release();
 
     // This needs to run on the looper thread since the associated fdevent
@@ -1542,7 +1542,7 @@ static bool validate_transport_list(const std::list<atransport*>& list,
         }
 
         const std::string list_name(&list == &pending_list ? "pending" : "transport");
-        VLOG(TRANSPORT) << "socket transport " << transport->name << " is already in the "
+        DLOG(TRANSPORT) << "socket transport " << transport->name << " is already in the "
                         << list_name << " list and fails to register";
         delete t;
         if (error) {
@@ -1754,13 +1754,13 @@ bool atransport::IsReverseConfigured(const std::string& local_addr) {
 
 bool check_header(apacket* p, atransport* t) {
     if (p->msg.magic != (p->msg.command ^ 0xffffffff)) {
-        VLOG(RWX) << "check_header(): invalid magic command = " << std::hex << p->msg.command
+        DLOG(RWX) << "check_header(): invalid magic command = " << std::hex << p->msg.command
                   << ", magic = " << p->msg.magic;
         return false;
     }
 
     if (p->msg.data_length > t->get_max_payload()) {
-        VLOG(RWX) << "check_header(): " << p->msg.data_length
+        DLOG(RWX) << "check_header(): " << p->msg.data_length
                   << " atransport::max_payload = " << t->get_max_payload();
         return false;
     }
@@ -1780,7 +1780,7 @@ std::shared_ptr<RSA> atransport::Key() {
 
 std::shared_ptr<RSA> atransport::NextKey() {
     if (keys_.empty()) {
-        VLOG(ADB) << "fetching keys for transport " << this->serial_name();
+        DLOG(ADB) << "fetching keys for transport " << this->serial_name();
         keys_ = adb_auth_get_private_keys();
 
         // We should have gotten at least one key: the one that's automatically generated.

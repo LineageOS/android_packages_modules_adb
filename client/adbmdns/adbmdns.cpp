@@ -130,5 +130,5 @@ static void events_cb(AdbMdnsUpdate type, const char* instance_name, const char*
 
 void StartAdbMdnsDiscovery() {
     adbmdns_start(logger_cb, events_cb);
-    VLOG(MDNS) << "Adb mdns discovery enabled";
+    DLOG(MDNS) << "Adb mdns discovery enabled";
 }

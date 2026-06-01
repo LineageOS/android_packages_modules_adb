@@ -158,12 +158,12 @@ static void register_mdns_service(int index, int port, const std::string& servic
         LOG(ERROR) << "Could not register mDNS service " << kADBDNSServices[index] << ", error ("
                    << error << ").";
     } else {
-        VLOG(MDNS) << "adbd mDNS service " << kADBDNSServices[index] << " registered";
+        DLOG(MDNS) << "adbd mDNS service " << kADBDNSServices[index] << " registered";
     }
 }
 
 static void unregister_mdns_service(int index) {
-    VLOG(MDNS) << "Unregistering TLS service";
+    DLOG(MDNS) << "Unregistering TLS service";
     if (mdns_refs[index] == nullptr) {
         return;
     }
@@ -202,13 +202,13 @@ class MdnsWorkerThread {
 
     // This also tears down any adb secure mDNS services, if they exist.
     static void Teardown() {
-        VLOG(MDNS) << "Tearing down mdns";
+        DLOG(MDNS) << "Tearing down mdns";
         MdnsWorkerThread::Get().AddTask([] {
-            VLOG(MDNS) << "Unregistering tcp mDNS service";
+            DLOG(MDNS) << "Unregistering tcp mDNS service";
             unregister_mdns_service(kADBTransportServiceRefIndex);
         });
         MdnsWorkerThread::Get().AddTask([] {
-            VLOG(MDNS) << "Unregistering tls mDNS service";
+            DLOG(MDNS) << "Unregistering tls mDNS service";
             unregister_mdns_service(kADBSecureConnectServiceRefIndex);
         });
     }
@@ -264,7 +264,7 @@ void register_adb_tcp_service(int tcp_port) {
     }
     MdnsWorkerThread::Get().AddTask([tcp_port] {
         std::string hostname = ReadDeviceGuid();
-        VLOG(MDNS) << "Registering tcp service on port: " << tcp_port;
+        DLOG(MDNS) << "Registering tcp service on port: " << tcp_port;
         register_mdns_service(kADBTransportServiceRefIndex, tcp_port, hostname);
     });
 }
@@ -287,7 +287,7 @@ void register_adb_tls_service(int tls_port) {
 
     // Fallback to registering with mdnsd
     MdnsWorkerThread::Get().AddTask([=] {
-        VLOG(MDNS) << "Registering tls service (" << service_name << ") on port: " << tls_port;
+        DLOG(MDNS) << "Registering tls service (" << service_name << ") on port: " << tls_port;
         register_mdns_service(kADBSecureConnectServiceRefIndex, tls_port, service_name);
     });
 }
@@ -309,7 +309,7 @@ void unregister_adb_tls_service() {
 
     // Fallback to unregistering with mdnsd
     MdnsWorkerThread::Get().AddTask([] {
-        VLOG(MDNS) << "Unregistering tls service";
+        DLOG(MDNS) << "Unregistering tls service";
         unregister_mdns_service(kADBSecureConnectServiceRefIndex);
     });
 }

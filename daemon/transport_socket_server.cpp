@@ -79,25 +79,25 @@ static unique_fd adb_vsock_accept(borrowed_fd serverfd) {
     unique_fd fd(adb_socket_accept(serverfd, reinterpret_cast<struct sockaddr*>(&client_addr),
                                    &client_addr_len));
     if (fd < 0) {
-        VLOG(TRANSPORT) << "server: failed to adb_socket_accept";
+        DLOG(TRANSPORT) << "server: failed to adb_socket_accept";
         return {};
     }
 
     if (getsockname(fd.get(), reinterpret_cast<struct sockaddr*>(&server_addr), &server_addr_len) <
         0) {
-        VLOG(TRANSPORT) << "server: failed to retrieve socket address of accept fd";
+        DLOG(TRANSPORT) << "server: failed to retrieve socket address of accept fd";
         return {};
     }
 
     if (server_addr.svm_family != AF_VSOCK || client_addr.svm_family != AF_VSOCK) {
-        VLOG(TRANSPORT) << "server: invalid vsock address";
+        DLOG(TRANSPORT) << "server: invalid vsock address";
         return {};
     }
 
     // Adbd rejects local connection over vsock, to prevent connection establishment by any
     // arbitrary apps or processes unrelated to virtual machine.
     if (is_local_vsock_connection(server_addr, client_addr)) {
-        VLOG(TRANSPORT) << "server: adbd restricts vsock connection from local";
+        DLOG(TRANSPORT) << "server: adbd restricts vsock connection from local";
         return {};
     }
 
@@ -149,7 +149,7 @@ void server_socket_thread(std::string_view addr) {
 }
 
 void init_transport_socket_server(const std::string& addr) {
-    VLOG(TRANSPORT) << "Starting tcp server on '" << addr << "'";
+    DLOG(TRANSPORT) << "Starting tcp server on '" << addr << "'";
     std::thread(server_socket_thread, addr).detach();
 }
 

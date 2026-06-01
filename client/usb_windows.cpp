@@ -257,7 +257,7 @@ void usb_cleanup() {
     // On Windows, shutting down the server without releasing USB interfaces makes claiming
     // them again unstable upon next startup.
     if (is_libusb_enabled()) {
-        VLOG(USB) << "Windows libusb cleanup";
+        DLOG(USB) << "Windows libusb cleanup";
         close_usb_devices();
     }
 }

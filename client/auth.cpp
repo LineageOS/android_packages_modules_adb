@@ -59,7 +59,7 @@ using namespace adb::crypto;
 using namespace adb::tls;
 
 static bool generate_key(const std::string& file) {
-    VLOG(AUTH) << "generate_key(" << file << ")...";
+    DLOG(AUTH) << "generate_key(" << file << ")...";
 
     auto rsa_2048 = CreateRSA2048Key();
     if (!rsa_2048) {
@@ -147,13 +147,13 @@ static bool load_key(const std::string& file) {
     if (!already_loaded) {
         g_keys[fingerprint] = std::move(key);
     }
-    VLOG(AUTH) << (already_loaded ? "ignored already-loaded" : "loaded new") << " key from '"
+    DLOG(AUTH) << (already_loaded ? "ignored already-loaded" : "loaded new") << " key from '"
                << file << "' with fingerprint " << SHA256BitsToHexString(fingerprint);
     return true;
 }
 
 static bool load_keys(const std::string& path, bool allow_dir = true) {
-    VLOG(AUTH) << "load_keys '" << path << "'...";
+    DLOG(AUTH) << "load_keys '" << path << "'...";
 
     struct stat st;
     if (stat(path.c_str(), &st) != 0) {
@@ -189,7 +189,7 @@ static bool load_keys(const std::string& path, bool allow_dir = true) {
             }
 
             if (!android::base::EndsWith(name, ".adb_key")) {
-                VLOG(AUTH) << "skipped non-adb_key '" << path << "/" << name << "'";
+                DLOG(AUTH) << "skipped non-adb_key '" << path << "/" << name << "'";
                 continue;
             }
 
@@ -215,7 +215,7 @@ static bool load_userkey() {
 
     struct stat buf;
     if (stat(path.c_str(), &buf) == -1) {
-        VLOG(AUTH) << "User key '" << path << "' does not exist...";
+        DLOG(AUTH) << "User key '" << path << "' does not exist...";
         if (!generate_key(path)) {
             LOG(ERROR) << "Failed to generate new key";
             return false;
@@ -276,7 +276,7 @@ static std::string adb_auth_sign(RSA* key, const char* token, size_t token_size)
 
     result.resize(len);
 
-    VLOG(AUTH) << "adb_auth_sign len=" << len;
+    DLOG(AUTH) << "adb_auth_sign len=" << len;
     return result;
 }
 
@@ -339,7 +339,7 @@ int adb_auth_pubkey(const char* filename) {
 
 #if defined(__linux__)
 static void adb_auth_inotify_update(int fd, unsigned fd_event, void*) {
-    VLOG(AUTH) << "adb_auth_inotify_update called";
+    DLOG(AUTH) << "adb_auth_inotify_update called";
     if (!(fd_event & FDE_READ)) {
         return;
     }
@@ -349,7 +349,7 @@ static void adb_auth_inotify_update(int fd, unsigned fd_event, void*) {
         ssize_t rc = TEMP_FAILURE_RETRY(unix_read(fd, buf, sizeof(buf)));
         if (rc == -1) {
             if (errno == EAGAIN) {
-                VLOG(AUTH) << "done reading inotify fd";
+                DLOG(AUTH) << "done reading inotify fd";
                 break;
             }
             PLOG(FATAL) << "read of inotify event failed";
@@ -374,9 +374,9 @@ static void adb_auth_inotify_update(int fd, unsigned fd_event, void*) {
 
             if (event->mask & (IN_CREATE | IN_MOVED_TO)) {
                 if (event->mask & IN_ISDIR) {
-                    VLOG(AUTH) << "ignoring new directory at '" << path << "'";
+                    DLOG(AUTH) << "ignoring new directory at '" << path << "'";
                 } else {
-                    VLOG(AUTH) << "observed new file at '" << path << "'";
+                    DLOG(AUTH) << "observed new file at '" << path << "'";
                     load_keys(path, false);
                 }
             } else {
@@ -390,7 +390,7 @@ static void adb_auth_inotify_update(int fd, unsigned fd_event, void*) {
 }
 
 static void adb_auth_inotify_init(const std::set<std::string>& paths) {
-    VLOG(AUTH) << "adb_auth_inotify_init...";
+    DLOG(AUTH) << "adb_auth_inotify_init...";
 
     int infd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
     if (infd < 0) {
@@ -406,7 +406,7 @@ static void adb_auth_inotify_init(const std::set<std::string>& paths) {
         }
 
         g_monitored_paths[wd] = path;
-        VLOG(AUTH) << "watch descriptor " << wd << " registered for '" << path << "'";
+        DLOG(AUTH) << "watch descriptor " << wd << " registered for '" << path << "'";
     }
 
     fdevent* event = fdevent_create(infd, adb_auth_inotify_update, nullptr);
@@ -415,7 +415,7 @@ static void adb_auth_inotify_init(const std::set<std::string>& paths) {
 #endif
 
 void adb_auth_init() {
-    VLOG(AUTH) << "adb_auth_init...";
+    DLOG(AUTH) << "adb_auth_init...";
 
     if (!load_userkey()) {
         LOG(ERROR) << "Failed to load (or generate) user key";
@@ -434,7 +434,7 @@ void adb_auth_init() {
 }
 
 static void send_auth_publickey(atransport* t) {
-    VLOG(AUTH) << "Calling send_auth_publickey";
+    DLOG(AUTH) << "Calling send_auth_publickey";
 
     std::string key = adb_auth_get_userkey();
     if (key.empty()) {
@@ -467,7 +467,7 @@ void send_auth_response(const char* token, size_t token_size, atransport* t) {
         return;
     }
 
-    VLOG(AUTH) << "Calling send_auth_response";
+    DLOG(AUTH) << "Calling send_auth_response";
     apacket* p = get_apacket();
 
     std::string result = adb_auth_sign(key.get(), token, token_size);
@@ -489,17 +489,17 @@ void adb_auth_tls_handshake(atransport* t) {
         std::shared_ptr<RSA> key = t->Key();
         if (key == nullptr) {
             // Can happen if !auth_required
-            VLOG(AUTH) << "t->auth_key not set before handshake";
+            DLOG(AUTH) << "t->auth_key not set before handshake";
             key = t->NextKey();
             CHECK(key);
         }
 
-        VLOG(AUTH) << "Attempting to TLS handshake";
+        DLOG(AUTH) << "Attempting to TLS handshake";
         bool success = t->connection()->DoTlsHandshake(key.get());
         if (success) {
-            VLOG(AUTH) << "Handshake succeeded. Waiting for CNXN packet...";
+            DLOG(AUTH) << "Handshake succeeded. Waiting for CNXN packet...";
         } else {
-            VLOG(AUTH) << "Handshake failed. Kicking transport";
+            DLOG(AUTH) << "Handshake failed. Kicking transport";
             t->Kick();
         }
     }).detach();
@@ -512,13 +512,13 @@ void adb_auth_tls_handshake(atransport* t) {
 // See https://commondatastorage.googleapis.com/chromium-boringssl-docs/ssl.h.html#SSL_set_cert_cb
 // for more details.
 int adb_tls_set_certificate(SSL* ssl) {
-    VLOG(AUTH) << __func__;
+    DLOG(AUTH) << __func__;
 
     const STACK_OF(X509_NAME)* ca_list = SSL_get_client_CA_list(ssl);
     if (ca_list == nullptr) {
         // Either the device doesn't know any keys, or !auth_required.
         // So let's just try with the default certificate and see what happens.
-        VLOG(AUTH) << "No client CA list. Trying with default certificate.";
+        DLOG(AUTH) << "No client CA list. Trying with default certificate.";
         return 1;
     }
 
@@ -532,7 +532,7 @@ int adb_tls_set_certificate(SSL* ssl) {
             continue;
         }
 
-        VLOG(AUTH) << "Checking for fingerprint match [" << *adbFingerprint << "]";
+        DLOG(AUTH) << "Checking for fingerprint match [" << *adbFingerprint << "]";
         auto encoded_key = SHA256HexStringToBits(*adbFingerprint);
         if (!encoded_key.has_value()) {
             continue;
@@ -541,7 +541,7 @@ int adb_tls_set_certificate(SSL* ssl) {
         std::lock_guard<std::mutex> lock(g_keys_mutex);
         auto rsa_priv_key = g_keys.find(*encoded_key);
         if (rsa_priv_key != g_keys.end()) {
-            VLOG(AUTH) << "Got SHA256 match on a key";
+            DLOG(AUTH) << "Got SHA256 match on a key";
             bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
             CHECK(EVP_PKEY_set1_RSA(evp_pkey.get(), rsa_priv_key->second.get()));
             auto x509 = GenerateX509Certificate(evp_pkey.get());
@@ -550,7 +550,7 @@ int adb_tls_set_certificate(SSL* ssl) {
             TlsConnection::SetCertAndKey(ssl, x509_str, evp_str);
             return 1;
         } else {
-            VLOG(AUTH) << "No match for [" << *adbFingerprint << "]";
+            DLOG(AUTH) << "No match for [" << *adbFingerprint << "]";
         }
     }
 

@@ -75,7 +75,7 @@ unique_fd reverse_service(std::string_view command, atransport* transport) {
         PLOG(ERROR) << "cannot create service socket pair.";
         return unique_fd{};
     }
-    VLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
+    DLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
     if (!handle_forward_request(str.c_str(), transport, s[1])) {
         SendFail(s[1], "not a reverse forwarding command");
     }
