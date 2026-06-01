@@ -49,8 +49,7 @@ enum AdbTrace {
 #define ADB_TRACE_IS_ON(TAG, SEVERITY) \
     (((adb_trace_mask & (1 << (TAG))) != 0) && (SEVERITY >= adb_trace_severity[TAG]))
 
-// TODO(b/502622527): Refactor TLOG and DLOG after demoting the too verbose logs.
-#define TLOG(TAG)                                              \
+#define VLOG(TAG)                                              \
     if (LIKELY(!ADB_TRACE_IS_ON(TAG, android::base::VERBOSE))) \
         ;                                                      \
     else                                                       \
