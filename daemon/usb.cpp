@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include <errno.h>

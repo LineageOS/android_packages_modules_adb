@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG RWX
-
 #include "adb_io.h"
 
 #include <unistd.h>
@@ -78,17 +76,18 @@ bool ReadFdExactly(borrowed_fd fd, void* buf, size_t len) {
 
     size_t len0 = len;
 
-    D("readx: fd=%d wanted=%zu", fd.get(), len);
+    DLOG(RWX) << android::base::StringPrintf("readx: fd=%d wanted=%zu", fd.get(), len);
     while (len > 0) {
         int r = adb_read(fd, p, len);
         if (r > 0) {
             len -= r;
             p += r;
         } else if (r == -1) {
-            D("readx: fd=%d error %d: %s", fd.get(), errno, strerror(errno));
+            DLOG(RWX) << android::base::StringPrintf("readx: fd=%d error %d: %s", fd.get(), errno,
+                                                     strerror(errno));
             return false;
         } else {
-            D("readx: fd=%d disconnected", fd.get());
+            DLOG(RWX) << android::base::StringPrintf("readx: fd=%d disconnected", fd.get());
             errno = 0;
             return false;
         }
@@ -110,12 +109,13 @@ bool WriteFdExactly(borrowed_fd fd, const void* buf, size_t len) {
     while (len > 0) {
         r = adb_write(fd, p, len);
         if (r == -1) {
-            D("writex: fd=%d error %d: %s", fd.get(), errno, strerror(errno));
+            DLOG(RWX) << android::base::StringPrintf("writex: fd=%d error %d: %s", fd.get(), errno,
+                                                     strerror(errno));
             if (errno == EAGAIN) {
                 std::this_thread::yield();
                 continue;
             } else if (errno == EPIPE) {
-                D("writex: fd=%d disconnected", fd.get());
+                DLOG(RWX) << android::base::StringPrintf("writex: fd=%d disconnected", fd.get());
                 errno = 0;
                 return false;
             } else {

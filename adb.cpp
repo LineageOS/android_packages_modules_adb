@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 #include "adb.h"
 
@@ -191,7 +189,7 @@ void put_apacket(apacket *p)
 
 void handle_online(atransport *t)
 {
-    D("adb: online");
+    DLOG(ADB) << "adb: online";
     t->online = 1;
 #if ADB_HOST
     t->SetConnectionEstablished(true);
@@ -269,7 +267,7 @@ void print_packet(const char *label, apacket *p)
 #endif
 
 void send_ready(unsigned local, unsigned remote, atransport* t, uint32_t ack_bytes) {
-    D("Calling send_ready");
+    DLOG(ADB) << "Calling send_ready";
     apacket *p = get_apacket();
     p->msg.command = A_OKAY;
     p->msg.arg0 = local;
@@ -285,7 +283,7 @@ void send_ready(unsigned local, unsigned remote, atransport* t, uint32_t ack_byt
 
 static void send_close(unsigned local, unsigned remote, atransport *t)
 {
-    D("Calling send_close");
+    DLOG(ADB) << "Calling send_close";
     apacket *p = get_apacket();
     p->msg.command = A_CLSE;
     p->msg.arg0 = local;
@@ -318,7 +316,7 @@ std::string get_connection_string() {
 }
 
 void send_tls_request(atransport* t) {
-    D("Calling send_tls_request");
+    DLOG(ADB) << "Calling send_tls_request";
     apacket* p = get_apacket();
     p->msg.command = A_STLS;
     p->msg.arg0 = A_STLS_VERSION;
@@ -327,7 +325,7 @@ void send_tls_request(atransport* t) {
 }
 
 void send_connect(atransport* t) {
-    D("Calling send_connect");
+    DLOG(ADB) << "Calling send_connect";
     apacket* cp = get_apacket();
     cp->msg.command = A_CNXN;
     // Send the max supported version, but because the transport is
@@ -351,7 +349,7 @@ void send_connect(atransport* t) {
 }
 
 void parse_banner(const std::string& banner, atransport* t) {
-    D("parse_banner: %s", banner.c_str());
+    DLOG(ADB) << android::base::StringPrintf("parse_banner: %s", banner.c_str());
 
     // The format is something like:
     // "device::ro.product.name=x;ro.product.model=y;ro.product.device=z;".
@@ -386,22 +384,22 @@ void parse_banner(const std::string& banner, atransport* t) {
 
     const std::string& type = pieces[0];
     if (type == "bootloader") {
-        D("setting connection_state to kCsBootloader");
+        DLOG(ADB) << "setting connection_state to kCsBootloader";
         t->SetConnectionState(kCsBootloader);
     } else if (type == "device") {
-        D("setting connection_state to kCsDevice");
+        DLOG(ADB) << "setting connection_state to kCsDevice";
         t->SetConnectionState(kCsDevice);
     } else if (type == "recovery") {
-        D("setting connection_state to kCsRecovery");
+        DLOG(ADB) << "setting connection_state to kCsRecovery";
         t->SetConnectionState(kCsRecovery);
     } else if (type == "sideload") {
-        D("setting connection_state to kCsSideload");
+        DLOG(ADB) << "setting connection_state to kCsSideload";
         t->SetConnectionState(kCsSideload);
     } else if (type == "rescue") {
-        D("setting connection_state to kCsRescue");
+        DLOG(ADB) << "setting connection_state to kCsRescue";
         t->SetConnectionState(kCsRescue);
     } else {
-        D("setting connection_state to kCsHost");
+        DLOG(ADB) << "setting connection_state to kCsHost";
         t->SetConnectionState(kCsHost);
     }
 }
@@ -580,8 +578,9 @@ void handle_packet(apacket* p, atransport* t) {
                     /* Other READY messages must use the same local-id */
                     local_socket_ack(s, acked_bytes);
                 } else {
-                    D("Invalid A_OKAY(%d,%d), expected A_OKAY(%d,%d) on transport %s", p->msg.arg0,
-                      p->msg.arg1, s->peer->id, p->msg.arg1, t->name.c_str());
+                    DLOG(ADB) << android::base::StringPrintf(
+                            "Invalid A_OKAY(%d,%d), expected A_OKAY(%d,%d) on transport %s",
+                            p->msg.arg0, p->msg.arg1, s->peer->id, p->msg.arg1, t->name.c_str());
                 }
             } else {
                 // When receiving A_OKAY from device for A_OPEN request, the host server may
@@ -607,8 +606,9 @@ void handle_packet(apacket* p, atransport* t) {
                  * socket has a peer on the same transport.
                  */
                 if (p->msg.arg0 == 0 && s->peer && s->peer->transport != t) {
-                    D("Invalid A_CLSE(0, %u) from transport %s, expected transport %s", p->msg.arg1,
-                      t->name.c_str(), s->peer->transport->name.c_str());
+                    DLOG(ADB) << android::base::StringPrintf(
+                            "Invalid A_CLSE(0, %u) from transport %s, expected transport %s",
+                            p->msg.arg1, t->name.c_str(), s->peer->transport->name.c_str());
                 } else {
                     s->close(s);
                 }
@@ -1406,9 +1406,9 @@ HostRequestResult handle_host_request(std::string_view service, TransportType ty
         } else {
             output_type = SHORT_TEXT;
         }
-        D("Getting device list...");
+        DLOG(ADB) << "Getting device list...";
         std::string device_list = list_transports(output_type);
-        D("Sending device list...");
+        DLOG(ADB) << "Sending device list...";
         SendOkay(reply_fd, device_list);
         return HostRequestResult::Handled;
     }

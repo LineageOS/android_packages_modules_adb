@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG TRANSPORT
-
 #include "sysdeps.h"
 #include "transport.h"
 
@@ -115,10 +113,12 @@ void server_socket_thread(std::string_view addr) {
         serverfd = unique_fd{socket_spec_listen(addr, &error, nullptr)};
         if (serverfd < 0) {
             if (errno == EAFNOSUPPORT || errno == EINVAL || errno == EPROTONOSUPPORT) {
-                D("unrecoverable error: '%s'", error.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf("unrecoverable error: '%s'",
+                                                               error.c_str());
                 return;
             }
-            D("server: cannot bind socket yet: %s", error.c_str());
+            DLOG(TRANSPORT) << android::base::StringPrintf("server: cannot bind socket yet: %s",
+                                                           error.c_str());
             std::this_thread::sleep_for(1s);
             continue;
         }
@@ -126,7 +126,8 @@ void server_socket_thread(std::string_view addr) {
     }
 
     while (true) {
-        D("server: trying to get new connection from fd %d", serverfd.get());
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "server: trying to get new connection from fd %d", serverfd.get());
         unique_fd fd;
         if (addr.starts_with("vsock:") && should_check_vsock_cid()) {
             fd = adb_vsock_accept(serverfd);
@@ -134,7 +135,8 @@ void server_socket_thread(std::string_view addr) {
             fd = unique_fd{adb_socket_accept(serverfd, nullptr, nullptr)};
         }
         if (fd >= 0) {
-            D("server: new connection on fd %d", fd.get());
+            DLOG(TRANSPORT) << android::base::StringPrintf("server: new connection on fd %d",
+                                                           fd.get());
             close_on_exec(fd.get());
             disable_tcp_nagle(fd.get());
             std::string serial = android::base::StringPrintf("host-%d", fd.get());
@@ -145,7 +147,7 @@ void server_socket_thread(std::string_view addr) {
                     [](atransport*) { return ReconnectResult::Abort; }, false);
         }
     }
-    D("transport: server_socket_thread() exiting");
+    DLOG(TRANSPORT) << "transport: server_socket_thread() exiting";
 }
 
 void init_transport_socket_server(const std::string& addr) {

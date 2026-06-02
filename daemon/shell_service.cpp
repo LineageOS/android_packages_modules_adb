@@ -75,8 +75,6 @@
 // to be more complex due to partial reads and non-blocking I/O so this model
 // was chosen instead.
 
-#define TRACE_TAG SHELL
-
 #include "sysdeps.h"
 
 #include "shell_service.h"
@@ -399,8 +397,9 @@ bool Subprocess::ForkAndExec(std::string* error) {
     }
 
     // Subprocess parent.
-    D("subprocess parent: stdin/stdout FD = %d, stderr FD = %d",
-      stdinout_sfd_.get(), stderr_sfd_.get());
+    DLOG(SHELL) << android::base::StringPrintf(
+            "subprocess parent: stdin/stdout FD = %d, stderr FD = %d", stdinout_sfd_.get(),
+            stderr_sfd_.get());
 
     // Wait to make sure the subprocess exec'd without error.
     child_error_sfd.reset(-1);
@@ -410,13 +409,13 @@ bool Subprocess::ForkAndExec(std::string* error) {
         return false;
     }
 
-    D("subprocess parent: exec completed");
+    DLOG(SHELL) << "subprocess parent: exec completed";
     if (!ConnectProtocolEndpoints(error)) {
         kill(pid_, SIGKILL);
         return false;
     }
 
-    D("subprocess parent: completed");
+    DLOG(SHELL) << "subprocess parent: completed";
     return true;
 }
 
@@ -444,8 +443,9 @@ bool Subprocess::ExecInProcess(Command command, std::string* _Nonnull error) {
         child_stderr_sfd.reset(dup(child_stdinout_sfd.get()));
     }
 
-    D("execinprocess: stdin/stdout FD = %d, stderr FD = %d", stdinout_sfd_.get(),
-      stderr_sfd_.get());
+    DLOG(SHELL) << android::base::StringPrintf(
+            "execinprocess: stdin/stdout FD = %d, stderr FD = %d", stdinout_sfd_.get(),
+            stderr_sfd_.get());
 
     if (!ConnectProtocolEndpoints(error)) {
         return false;
@@ -456,7 +456,7 @@ bool Subprocess::ExecInProcess(Command command, std::string* _Nonnull error) {
                  args = command_]() { command(args, inout_sfd, inout_sfd, err_sfd); })
             .detach();
 
-    D("execinprocess: completed");
+    DLOG(SHELL) << "execinprocess: completed";
     return true;
 }
 
@@ -472,7 +472,7 @@ bool Subprocess::ConnectProtocolEndpoints(std::string* _Nonnull error) {
                     "failed to create socketpair to intercept data: %s", strerror(errno));
             return false;
         }
-        D("protocol FD = %d", protocol_sfd_.get());
+        DLOG(SHELL) << android::base::StringPrintf("protocol FD = %d", protocol_sfd_.get());
 
         input_ = std::make_unique<ShellProtocol>(protocol_sfd_);
         output_ = std::make_unique<ShellProtocol>(protocol_sfd_);
@@ -546,10 +546,11 @@ void Subprocess::ThreadHandler(void* userdata) {
 
     adb_thread_setname(android::base::StringPrintf("shell svc %d", subprocess->pid()));
 
-    D("passing data streams for PID %d", subprocess->pid());
+    DLOG(SHELL) << android::base::StringPrintf("passing data streams for PID %d",
+                                               subprocess->pid());
     subprocess->PassDataStreams();
 
-    D("deleting Subprocess for PID %d", subprocess->pid());
+    DLOG(SHELL) << android::base::StringPrintf("deleting Subprocess for PID %d", subprocess->pid());
     delete subprocess;
 }
 
@@ -569,7 +570,7 @@ void Subprocess::PassDataStreams() {
     while (protocol_sfd_ != -1 && (stdinout_sfd_ != -1 || stderr_sfd_ != -1)) {
         unique_fd* dead_sfd = PollLoop(&pfds);
         if (dead_sfd) {
-            D("closing FD %d", dead_sfd->get());
+            DLOG(SHELL) << android::base::StringPrintf("closing FD %d", dead_sfd->get());
             auto it = std::find_if(pfds.begin(), pfds.end(), [=](const adb_pollfd& pfd) {
                 return pfd.fd == dead_sfd->get();
             });
@@ -581,7 +582,8 @@ void Subprocess::PassDataStreams() {
                 // controlling process is going away. If specific signals are
                 // needed (e.g. SIGINT), pass those through the shell protocol
                 // and only fall back on this for unexpected closures.
-                D("protocol FD died, sending SIGHUP to pid %d", pid_);
+                DLOG(SHELL) << android::base::StringPrintf(
+                        "protocol FD died, sending SIGHUP to pid %d", pid_);
                 if (pid_ != -1) {
                     kill(pid_, SIGHUP);
                 }
@@ -711,7 +713,8 @@ unique_fd* Subprocess::PassInput() {
                         // non-interactively which is rare and unsupported.
                         // If necessary, the client can manually close the shell
                         // with `exit` or by killing the adb client process.
-                        D("can't close input for PTY FD %d", stdinout_sfd_.get());
+                        DLOG(SHELL) << android::base::StringPrintf(
+                                "can't close input for PTY FD %d", stdinout_sfd_.get());
                     }
                     break;
             }
@@ -761,17 +764,18 @@ unique_fd* Subprocess::PassOutput(unique_fd* sfd, ShellProtocol::Id id) {
 void Subprocess::WaitForExit() {
     int exit_code = 1;
 
-    D("waiting for pid %d", pid_);
+    DLOG(SHELL) << android::base::StringPrintf("waiting for pid %d", pid_);
     while (pid_ != -1) {
         int status;
         if (pid_ == waitpid(pid_, &status, 0)) {
-            D("post waitpid (pid=%d) status=%04x", pid_, status);
+            DLOG(SHELL) << android::base::StringPrintf("post waitpid (pid=%d) status=%04x", pid_,
+                                                       status);
             if (WIFSIGNALED(status)) {
                 exit_code = 0x80 | WTERMSIG(status);
                 ADB_LOG(Shell) << "subprocess " << pid_ << " killed by signal " << WTERMSIG(status);
                 break;
             } else if (!WIFEXITED(status)) {
-                D("subprocess didn't exit");
+                DLOG(SHELL) << "subprocess didn't exit";
                 break;
             } else if (WEXITSTATUS(status) >= 0) {
                 exit_code = WEXITSTATUS(status);
@@ -785,7 +789,7 @@ void Subprocess::WaitForExit() {
     if (protocol_sfd_ != -1) {
         output_->data()[0] = exit_code;
         if (output_->Write(ShellProtocol::kIdExit, 1)) {
-            D("wrote the exit code packet: %d", exit_code);
+            DLOG(SHELL) << android::base::StringPrintf("wrote the exit code packet: %d", exit_code);
         } else {
             PLOG(ERROR) << "failed to write the exit code packet";
         }
@@ -836,7 +840,8 @@ unique_fd StartSubprocess(std::string name, const char* terminal_type, Subproces
     bool make_pty_raw = false;
     if (protocol == SubprocessProtocol::kNone && type == SubprocessType::kRaw) {
         // Disable PTY input/output processing since the client is expecting raw data.
-        D("Can't create raw subprocess without shell protocol, using PTY in raw mode instead");
+        DLOG(SHELL) << "Can't create raw subprocess without shell protocol, using PTY in raw mode "
+                       "instead";
         type = SubprocessType::kPty;
         make_pty_raw = true;
     }
@@ -853,9 +858,10 @@ unique_fd StartSubprocess(std::string name, const char* terminal_type, Subproces
 unique_fd StartSubprocess(std::string name, const char* terminal_type, SubprocessType type,
                           SubprocessProtocol protocol, bool make_pty_raw,
                           SubprocessProtocol error_protocol, unique_fd* error_fd) {
-    D("starting %s subprocess (protocol=%s, TERM=%s): '%s'",
-      type == SubprocessType::kRaw ? "raw" : "PTY",
-      protocol == SubprocessProtocol::kNone ? "none" : "shell", terminal_type, name.c_str());
+    DLOG(SHELL) << android::base::StringPrintf(
+            "starting %s subprocess (protocol=%s, TERM=%s): '%s'",
+            type == SubprocessType::kRaw ? "raw" : "PTY",
+            protocol == SubprocessProtocol::kNone ? "none" : "shell", terminal_type, name.c_str());
 
     auto subprocess = std::make_unique<Subprocess>(std::move(name), terminal_type, type, protocol,
                                                    make_pty_raw);
@@ -873,8 +879,9 @@ unique_fd StartSubprocess(std::string name, const char* terminal_type, Subproces
     }
 
     unique_fd local_socket(subprocess->ReleaseLocalSocket());
-    D("subprocess creation successful: local_socket_fd=%d, pid=%d", local_socket.get(),
-      subprocess->pid());
+    DLOG(SHELL) << android::base::StringPrintf(
+            "subprocess creation successful: local_socket_fd=%d, pid=%d", local_socket.get(),
+            subprocess->pid());
 
     if (!Subprocess::StartThread(std::move(subprocess), &error)) {
         LOG(ERROR) << "failed to start subprocess management thread: " << error;
@@ -906,8 +913,9 @@ unique_fd StartCommandInProcess(std::string name, Command command, SubprocessPro
     }
 
     unique_fd local_socket(subprocess->ReleaseLocalSocket());
-    D("inprocess creation successful: local_socket_fd=%d, pid=%d", local_socket.get(),
-      subprocess->pid());
+    DLOG(SHELL) << android::base::StringPrintf(
+            "inprocess creation successful: local_socket_fd=%d, pid=%d", local_socket.get(),
+            subprocess->pid());
 
     if (!Subprocess::StartThread(std::move(subprocess), &error)) {
         LOG(ERROR) << "failed to start inprocess management thread: " << error;

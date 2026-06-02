@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG TRANSPORT
-
 #include "adb_mdns.h"
 
 #include <algorithm>
@@ -51,13 +49,13 @@ void config_auto_connect_services() {
     }
 
     if (strcmp(srvs, "0") == 0) {
-        D("Disabling all auto-connecting");
+        DLOG(TRANSPORT) << "Disabling all auto-connecting";
         g_autoconn_allowedlist.clear();
         return;
     }
 
     if (strcmp(srvs, "all") == 0) {
-        D("Allow all auto-connecting");
+        DLOG(TRANSPORT) << "Allow all auto-connecting";
         g_autoconn_allowedlist.insert(kADBTransportServiceRefIndex);
         return;
     }
@@ -84,7 +82,8 @@ void config_auto_connect_services() {
         res += kADBDNSServices[i];
         res += ",";
     });
-    D("mdns auto-connect allowedlist: [%s]", res.data());
+    DLOG(TRANSPORT) << android::base::StringPrintf("mdns auto-connect allowedlist: [%s]",
+                                                   res.data());
 }
 
 }  // namespace

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -241,8 +239,8 @@ int adbd_main() {
     if (adb_external_storage != nullptr) {
         setenv("EXTERNAL_STORAGE", adb_external_storage, 1);
     } else {
-        D("Warning: ADB_EXTERNAL_STORAGE is not set.  Leaving EXTERNAL_STORAGE"
-          " unchanged.\n");
+        DLOG(ADB) << "Warning: ADB_EXTERNAL_STORAGE is not set.  Leaving EXTERNAL_STORAGE"
+                     " unchanged.";
     }
 
 #if defined(__ANDROID__)
@@ -287,7 +285,7 @@ int adbd_main() {
 
         int port;
         if (sscanf(prop_port.c_str(), "%d", &port) == 1 && port > 0) {
-            D("using tcp port=%d", port);
+            DLOG(ADB) << android::base::StringPrintf("using tcp port=%d", port);
             // Listen on TCP and VSOCK port specified by service.adb.tcp.port property.
             addrs.push_back(android::base::StringPrintf("tcp:%d", port));
             addrs.push_back(android::base::StringPrintf("vsock:%d", port));
@@ -307,11 +305,11 @@ int adbd_main() {
 
     LOG(INFO) << "adbd started";
 
-    D("adbd_main(): pre init_jdwp()");
+    DLOG(ADB) << "adbd_main(): pre init_jdwp()";
     init_jdwp();
-    D("adbd_main(): post init_jdwp()");
+    DLOG(ADB) << "adbd_main(): post init_jdwp()";
 
-    D("Event loop starting");
+    DLOG(ADB) << "Event loop starting";
     fdevent_loop();
 
     return 0;
@@ -368,6 +366,6 @@ int main(int argc, char** argv) {
 
     adb_trace_init(argv);
 
-    D("Handling main()");
+    DLOG(ADB) << "Handling main()";
     return adbd_main();
 }

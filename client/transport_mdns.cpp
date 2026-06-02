@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG MDNS
-
 #include "transport.h"
 
 #ifdef _WIN32
@@ -166,7 +164,7 @@ std::optional<ServiceInfo> mdns_get_connect_service_info(const std::string& name
 
     auto mdns_instance = mdns::mdns_parse_instance_name(name);
     if (!mdns_instance.has_value()) {
-        D("Failed to parse mDNS name [%s]", name.data());
+        DLOG(MDNS) << android::base::StringPrintf("Failed to parse mDNS name [%s]", name.data());
         return std::nullopt;
     }
 
@@ -180,7 +178,7 @@ std::optional<ServiceInfo> mdns_get_pairing_service_info(const std::string& name
 
     auto mdns_instance = mdns::mdns_parse_instance_name(name);
     if (!mdns_instance.has_value()) {
-        D("Failed to parse mDNS name [%s]", name.data());
+        DLOG(MDNS) << android::base::StringPrintf("Failed to parse mDNS name [%s]", name.data());
         return {};
     }
 

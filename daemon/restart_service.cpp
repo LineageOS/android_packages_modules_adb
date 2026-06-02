@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SERVICES
-
 #include "sysdeps.h"
 
 #include <unistd.h>

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 
 #include <signal.h>
@@ -242,7 +240,7 @@ int adb_server_main(int is_daemon, const std::string& socket_spec, const char* o
     }
 #endif
 
-    D("Event loop starting");
+    DLOG(ADB) << "Event loop starting";
     fdevent_loop();
     return 0;
 }

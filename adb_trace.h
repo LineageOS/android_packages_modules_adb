@@ -79,10 +79,6 @@ enum AdbTrace {
     else                                                       \
         LOG(ERROR)
 
-// You must define TRACE_TAG before using this macro.
-// TODO(b/502622527) deprecate D.
-#define D(...) DLOG(TRACE_TAG) << android::base::StringPrintf(__VA_ARGS__)
-
 extern int adb_trace_mask;
 extern android::base::LogSeverity adb_trace_severity[NUM_TRACES];
 void adb_trace_init(char**);

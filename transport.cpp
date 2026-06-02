@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG TRANSPORT
-
 #include "sysdeps.h"
 
 #include "transport.h"
@@ -221,7 +219,9 @@ void ReconnectHandler::Run() {
             // disconnect request.
             for (auto it = reconnect_queue_.begin(); it != reconnect_queue_.end();) {
                 if (it->transport->kicked()) {
-                    D("transport %s was kicked. giving up on it.", it->transport->name.c_str());
+                    DLOG(TRANSPORT) << android::base::StringPrintf(
+                            "transport %s was kicked. giving up on it.",
+                            it->transport->name.c_str());
                     remove_transport(it->transport);
                     it = reconnect_queue_.erase(it);
                 } else {
@@ -241,14 +241,17 @@ void ReconnectHandler::Run() {
             attempt = *reconnect_queue_.begin();
             reconnect_queue_.erase(reconnect_queue_.begin());
         }
-        D("attempting to reconnect %s", attempt.transport->name.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf("attempting to reconnect %s",
+                                                       attempt.transport->name.c_str());
 
         switch (attempt.transport->Reconnect()) {
             case ReconnectResult::Retry: {
-                D("attempting to reconnect %s failed.", attempt.transport->name.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf("attempting to reconnect %s failed.",
+                                                               attempt.transport->name.c_str());
                 if (attempt.attempts_left == 0) {
-                    D("transport %s exceeded the number of retry attempts. giving up on it.",
-                      attempt.transport->name.c_str());
+                    DLOG(TRANSPORT) << android::base::StringPrintf(
+                            "transport %s exceeded the number of retry attempts. giving up on it.",
+                            attempt.transport->name.c_str());
                     remove_transport(attempt.transport);
                     continue;
                 }
@@ -262,12 +265,14 @@ void ReconnectHandler::Run() {
             }
 
             case ReconnectResult::Success:
-                D("reconnection to %s succeeded.", attempt.transport->name.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf("reconnection to %s succeeded.",
+                                                               attempt.transport->name.c_str());
                 register_transport(attempt.transport);
                 continue;
 
             case ReconnectResult::Abort:
-                D("cancelling reconnection attempt to %s.", attempt.transport->name.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf(
+                        "cancelling reconnection attempt to %s.", attempt.transport->name.c_str());
                 remove_transport(attempt.transport);
                 continue;
         }
@@ -474,19 +479,20 @@ bool FdConnection::DispatchWrite(void* buf, size_t len) {
 
 bool FdConnection::Read(apacket* packet) {
     if (!DispatchRead(&packet->msg, sizeof(amessage))) {
-        D("remote local: read terminated (message)");
+        DLOG(TRANSPORT) << "remote local: read terminated (message)";
         return false;
     }
 
     if (packet->msg.data_length > MAX_PAYLOAD) {
-        D("remote local: read overflow (data length = %" PRIu32 ")", packet->msg.data_length);
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "remote local: read overflow (data length = %" PRIu32 ")", packet->msg.data_length);
         return false;
     }
 
     packet->payload.resize(packet->msg.data_length);
 
     if (!DispatchRead(&packet->payload[0], packet->payload.size())) {
-        D("remote local: terminated (data)");
+        DLOG(TRANSPORT) << "remote local: terminated (data)";
         return false;
     }
 
@@ -495,13 +501,13 @@ bool FdConnection::Read(apacket* packet) {
 
 bool FdConnection::Write(apacket* packet) {
     if (!DispatchWrite(&packet->msg, sizeof(packet->msg))) {
-        D("remote local: write terminated");
+        DLOG(TRANSPORT) << "remote local: write terminated";
         return false;
     }
 
     if (packet->msg.data_length) {
         if (!DispatchWrite(&packet->payload[0], packet->msg.data_length)) {
-            D("remote local: write terminated");
+            DLOG(TRANSPORT) << "remote local: write terminated";
             return false;
         }
     }
@@ -625,7 +631,8 @@ void send_packet(apacket* p, atransport* t) {
     }
 
     if (t->Write(p) != 0) {
-        D("%s: failed to enqueue packet, closing transport", t->name.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "%s: failed to enqueue packet, closing transport", t->name.c_str());
         t->Kick();
     }
 }
@@ -685,7 +692,7 @@ static void device_tracker_close(asocket* socket) {
     device_tracker* tracker = (device_tracker*)socket;
     asocket* peer = socket->peer;
 
-    D("device tracker %p removed", tracker);
+    DLOG(TRANSPORT) << android::base::StringPrintf("device tracker %p removed", tracker);
     if (peer) {
         peer->peer = nullptr;
         peer->close(peer);
@@ -727,7 +734,7 @@ asocket* create_device_tracker(TrackerOutputType output_type) {
     device_tracker* tracker = new device_tracker();
     if (tracker == nullptr) LOG(FATAL) << "cannot allocate device tracker";
 
-    D("device tracker %p created", tracker);
+    DLOG(TRANSPORT) << android::base::StringPrintf("device tracker %p created", tracker);
 
     tracker->socket.enqueue = device_tracker_enqueue;
     tracker->socket.ready = device_tracker_ready;
@@ -891,7 +898,8 @@ static void transport_destroy(atransport* t) {
     t->connection()->Stop();
 #if ADB_HOST
     if (t->IsTcpDevice() && !t->kicked()) {
-        D("transport: %s destroy (attempting reconnection)", t->name.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "transport: %s destroy (attempting reconnection)", t->name.c_str());
 
         // We need to clear the transport's keys, so that on the next connection, it tries
         // again from the beginning.
@@ -901,7 +909,8 @@ static void transport_destroy(atransport* t) {
     }
 #endif
 
-    D("transport: %s destroy (kicking and closing)", t->name.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("transport: %s destroy (kicking and closing)",
+                                                   t->name.c_str());
     remove_transport(t);
 }
 
@@ -1085,7 +1094,7 @@ void ConnectionWaitable::SetConnectionEstablished(bool success) {
         if (connection_established_ready_) return;
         connection_established_ready_ = true;
         connection_established_ = success;
-        D("connection established with %d", success);
+        DLOG(TRANSPORT) << android::base::StringPrintf("connection established with %d", success);
     }
     cv_.notify_one();
 }
@@ -1128,7 +1137,7 @@ void atransport::SetConnectionState(ConnectionState state) {
 
 #if ADB_HOST
 bool atransport::Attach(std::string* error) {
-    D("%s: attach", name.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("%s: attach", name.c_str());
     CHECK_LOOPER_THREAD();
 
     {
@@ -1158,7 +1167,7 @@ bool atransport::Attach(std::string* error) {
 }
 
 bool atransport::Detach(std::string* error) {
-    D("%s: detach", name.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("%s: detach", name.c_str());
     CHECK_LOOPER_THREAD();
 
     {
@@ -1195,7 +1204,7 @@ void atransport::SetConnection(std::shared_ptr<Connection> connection) {
 
 bool atransport::HandleRead(std::unique_ptr<apacket> p) {
     if (!check_header(p.get(), this)) {
-        D("%s: remote read: bad header", name.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf("%s: remote read: bad header", name.c_str());
         return false;
     }
 
@@ -1565,7 +1574,8 @@ bool register_socket_transport(unique_fd s, std::string transport_name, int port
     t->use_tls = use_tls;
     t->name = std::move(transport_name);
 
-    D("transport: %s init'ing for socket %d, on port %d", t->name.c_str(), s.get(), port);
+    DLOG(TRANSPORT) << android::base::StringPrintf(
+            "transport: %s init'ing for socket %d, on port %d", t->name.c_str(), s.get(), port);
     if (init_socket_transport(t, std::move(s), port, is_emulator) < 0) {
         delete t;
         if (error) *error = errno;
@@ -1667,7 +1677,8 @@ void register_usb_transport(usb_handle* usb, const char* serial, const char* dev
                             unsigned writeable) {
     atransport* t = new atransport(kTransportUsb, writeable ? kCsOffline : kCsNoPerm);
 
-    D("transport: %p init'ing for usb_handle %p (sn='%s')", t, usb, serial ? serial : "");
+    DLOG(TRANSPORT) << android::base::StringPrintf(
+            "transport: %p init'ing for usb_handle %p (sn='%s')", t, usb, serial ? serial : "");
     init_usb_transport(t, usb);
     if (serial) {
         t->name = serial;

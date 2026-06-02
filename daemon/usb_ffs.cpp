@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include "daemon/usb_ffs.h"
@@ -281,8 +279,9 @@ bool open_functionfs(android::base::unique_fd* out_control, android::base::uniqu
         }
 
         if (adb_write(control.get(), &v2_descriptor, sizeof(v2_descriptor)) < 0) {
-            D("[ %s: Switching to V1_descriptor format errno=%s ]", USB_FFS_ADB_EP0,
-              strerror(errno));
+            DLOG(USB) << android::base::StringPrintf(
+                    "[ %s: Switching to V1_descriptor format errno=%s ]", USB_FFS_ADB_EP0,
+                    strerror(errno));
             v1_descriptor.header.magic = cpu_to_le32(FUNCTIONFS_DESCRIPTORS_MAGIC);
             v1_descriptor.header.length = cpu_to_le32(sizeof(v1_descriptor));
             v1_descriptor.header.fs_count = 3;
