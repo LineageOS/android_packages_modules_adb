@@ -16,20 +16,7 @@
 
 #pragma once
 
-// A consistent problem that automated test labs have is that devices will
-// gradually fall offline and require manual recovery. For automated testing
-// labs and similar other uses, adbd contains a watchdog that can be enabled
-// to reboot the device if no client is connected for a configurable duration.
-//
-// To enable it, set the system property `persist.adb.watchdog` to "1".
-// The timeout can be configured by `persist.adb.watchdog.timeout_secs`,
-// with a default of 600 seconds.
-//
-// Additionally, the watchdog is automatically enabled when the device is in
-// test harness mode (https://source.android.com/compatibility/cts/harness).
-// Note that if `persist.adb.watchdog` is set, it will override the default
-// in test harness mode, and `persist.adb.watchdog.timeout_secs` isn't
-// preserved across factory reset.
+// Extensive documentation in watchdog.md.
 
 #if defined(__ANDROID__)
 namespace watchdog {
