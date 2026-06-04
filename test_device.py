@@ -2145,4 +2145,4 @@ class Debugger(unittest.TestCase):
 
 if __name__ == '__main__':
     random.seed(0)
-    unittest.main()
+    unittest.main(verbosity=3)

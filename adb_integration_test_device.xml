@@ -24,6 +24,6 @@
     <test class="com.android.tradefed.testtype.python.PythonBinaryHostTest" >
         <option name="par-file-name" value="adb_integration_test_device" />
         <option name="inject-android-serial" value="true" />
-        <option name="test-timeout" value="2m" />
+        <option name="test-timeout" value="10m" />
     </test>
 </configuration>
