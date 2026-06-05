@@ -14,3 +14,4 @@
 - [How ADB manages public keys](keystore.md)
 - [ADB watchdog](watchdog.md)
 - [mDNS 101](mdns.md)
+- [ADB, USB, and Windows](adb_usb_windows.md)
