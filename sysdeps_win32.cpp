@@ -827,7 +827,7 @@ int adb_socket(int domain, int type, int protocol) {
         const DWORD err = WSAGetLastError();
         const auto error = android::base::StringPrintf(
                 "cannot create socket: %s", android::base::SystemErrorCodeToString(err).c_str());
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error.c_str());
+        DLOG(SYSDEPS) << error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1030,7 +1030,7 @@ int network_loopback_client(int port, int type, std::string* error) {
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1082,7 +1082,7 @@ static int _network_server(int port, int type, u_long interface_address, std::st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1096,7 +1096,7 @@ static int _network_server(int port, int type, u_long interface_address, std::st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot set socket option SO_EXCLUSIVEADDRUSE: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1175,7 +1175,7 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
                                              host.c_str(), port_str,
                                              android::base::SystemErrorCodeToString(err).c_str());
 
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1190,7 +1190,7 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        DLOG(SYSDEPS) << android::base::StringPrintf("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
