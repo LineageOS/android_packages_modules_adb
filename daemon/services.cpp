@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SERVICES
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -75,7 +73,7 @@ unique_fd reverse_service(std::string_view command, atransport* transport) {
         PLOG(ERROR) << "cannot create service socket pair.";
         return unique_fd{};
     }
-    VLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
+    DLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
     if (!handle_forward_request(str.c_str(), transport, s[1])) {
         SendFail(s[1], "not a reverse forwarding command");
     }
@@ -279,6 +277,10 @@ unique_fd daemon_service_to_fd(std::string_view name, atransport* transport) {
     if (is_in_tradeinmode() && !allow_tradeinmode_command(name)) {
         return unique_fd{};
     }
+
+#if defined(__ANDROID__)
+    LOG(INFO) << "adbd service requested '" << name << "'";
+#endif
 
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
     if (name.starts_with("abb:") || name.starts_with("abb_exec:")) {

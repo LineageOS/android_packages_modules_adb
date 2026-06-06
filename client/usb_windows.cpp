@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include "client/usb.h"
@@ -168,7 +166,7 @@ int register_new_device(usb_handle* handle) {
 
 void device_poll_thread() {
     adb_thread_setname("Device Poll");
-    D("Created device thread");
+    DLOG(USB) << "Created device thread";
 
     while (true) {
         find_devices();
@@ -186,8 +184,9 @@ static LRESULT CALLBACK _power_window_proc(HWND hwnd, UINT uMsg, WPARAM wParam, 
                     // and then allow the device_poll_thread to redetect USB devices from
                     // scratch. If we don't do this, existing USB devices will never respond
                     // to us because they'll be waiting for the connect/auth handshake.
-                    D("Received (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) notification, "
-                      "so kicking all USB devices\n");
+                    DLOG(USB)
+                            << "Received (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) notification, "
+                               "so kicking all USB devices";
                     kick_devices();
                     return TRUE;
             }
@@ -202,7 +201,7 @@ static void _power_notification_thread() {
     // heavyweight WMI APIs to get power notifications. But for the common case
     // of a developer's interactive session, a window message pump is more
     // appropriate.
-    D("Created power notification thread");
+    DLOG(USB) << "Created power notification thread";
     adb_thread_setname("Power Notifier");
 
     // Window class names are process specific.
@@ -245,7 +244,7 @@ static void _power_notification_thread() {
     // do that, but it might be possible for that to occur when logging off or
     // shutting down. Not a big deal since the whole process will be going away
     // soon anyway.
-    D("Power notification thread exiting");
+    DLOG(USB) << "Power notification thread exiting";
 }
 
 void usb_init() {
@@ -257,7 +256,7 @@ void usb_cleanup() {
     // On Windows, shutting down the server without releasing USB interfaces makes claiming
     // them again unstable upon next startup.
     if (is_libusb_enabled()) {
-        VLOG(USB) << "Windows libusb cleanup";
+        DLOG(USB) << "Windows libusb cleanup";
         close_usb_devices();
     }
 }
@@ -268,15 +267,17 @@ usb_handle* do_usb_open(const wchar_t* interface_name) {
     // Allocate our handle
     usb_handle* ret = (usb_handle*)calloc(1, sizeof(usb_handle));
     if (nullptr == ret) {
-        D("Could not allocate %u bytes for usb_handle: %s", sizeof(usb_handle), strerror(errno));
+        DLOG(USB) << android::base::StringPrintf("Could not allocate %u bytes for usb_handle: %s",
+                                                 sizeof(usb_handle), strerror(errno));
         goto fail;
     }
 
     // Create interface.
     ret->adb_interface = AdbCreateInterfaceByName(interface_name);
     if (nullptr == ret->adb_interface) {
-        D("AdbCreateInterfaceByName failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbCreateInterfaceByName failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         goto fail;
     }
 
@@ -284,8 +285,9 @@ usb_handle* do_usb_open(const wchar_t* interface_name) {
     ret->adb_read_pipe = AdbOpenDefaultBulkReadEndpoint(
         ret->adb_interface, AdbOpenAccessTypeReadWrite, AdbOpenSharingModeReadWrite);
     if (nullptr == ret->adb_read_pipe) {
-        D("AdbOpenDefaultBulkReadEndpoint failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbOpenDefaultBulkReadEndpoint failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         goto fail;
     }
 
@@ -293,8 +295,9 @@ usb_handle* do_usb_open(const wchar_t* interface_name) {
     ret->adb_write_pipe = AdbOpenDefaultBulkWriteEndpoint(
         ret->adb_interface, AdbOpenAccessTypeReadWrite, AdbOpenSharingModeReadWrite);
     if (nullptr == ret->adb_write_pipe) {
-        D("AdbOpenDefaultBulkWriteEndpoint failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbOpenDefaultBulkWriteEndpoint failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         goto fail;
     }
 
@@ -302,21 +305,25 @@ usb_handle* do_usb_open(const wchar_t* interface_name) {
     // First get expected name length
     AdbGetInterfaceName(ret->adb_interface, nullptr, &name_len, false);
     if (0 == name_len) {
-        D("AdbGetInterfaceName returned name length of zero: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbGetInterfaceName returned name length of zero: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         goto fail;
     }
 
     ret->interface_name = (wchar_t*)malloc(name_len * sizeof(ret->interface_name[0]));
     if (nullptr == ret->interface_name) {
-        D("Could not allocate %lu characters for interface_name: %s", name_len, strerror(errno));
+        DLOG(USB) << android::base::StringPrintf(
+                "Could not allocate %lu characters for interface_name: %s", name_len,
+                strerror(errno));
         goto fail;
     }
 
     // Now save the name
     if (!AdbGetInterfaceName(ret->adb_interface, ret->interface_name, &name_len, false)) {
-        D("AdbGetInterfaceName failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbGetInterfaceName failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         goto fail;
     }
 
@@ -337,9 +344,9 @@ int usb_write(usb_handle* handle, const void* data, int len) {
     unsigned long written = 0;
     int err = 0;
 
-    D("usb_write %d", len);
+    DLOG(USB) << android::base::StringPrintf("usb_write %d", len);
     if (nullptr == handle) {
-        D("usb_write was passed NULL handle");
+        DLOG(USB) << "usb_write was passed NULL handle";
         err = EINVAL;
         goto fail;
     }
@@ -347,18 +354,20 @@ int usb_write(usb_handle* handle, const void* data, int len) {
     // Perform write
     if (!AdbWriteEndpointSync(handle->adb_write_pipe, (void*)data, (unsigned long)len, &written,
                               time_out)) {
-        D("AdbWriteEndpointSync failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbWriteEndpointSync failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         err = EIO;
         goto fail;
     }
 
     // Make sure that we've written what we were asked to write
-    D("usb_write got: %ld, expected: %d", written, len);
+    DLOG(USB) << android::base::StringPrintf("usb_write got: %ld, expected: %d", written, len);
     if (written != (unsigned long)len) {
         // If this occurs, this code should be changed to repeatedly call
         // AdbWriteEndpointSync() until all bytes are written.
-        D("AdbWriteEndpointSync was supposed to write %d, but only wrote %ld", len, written);
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbWriteEndpointSync was supposed to write %d, but only wrote %ld", len, written);
         err = EIO;
         goto fail;
     }
@@ -367,8 +376,9 @@ int usb_write(usb_handle* handle, const void* data, int len) {
         // Send a zero length packet
         unsigned long dummy;
         if (!AdbWriteEndpointSync(handle->adb_write_pipe, (void*)data, 0, &dummy, time_out)) {
-            D("AdbWriteEndpointSync of zero length packet failed: %s",
-              android::base::SystemErrorCodeToString(GetLastError()).c_str());
+            DLOG(USB) << android::base::StringPrintf(
+                    "AdbWriteEndpointSync of zero length packet failed: %s",
+                    android::base::SystemErrorCodeToString(GetLastError()).c_str());
             err = EIO;
             goto fail;
         }
@@ -380,11 +390,11 @@ fail:
     // Any failure should cause us to kick the device instead of leaving it a
     // zombie state with potential to hang.
     if (nullptr != handle) {
-        D("Kicking device due to error in usb_write");
+        DLOG(USB) << "Kicking device due to error in usb_write";
         usb_kick(handle);
     }
 
-    D("usb_write failed");
+    DLOG(USB) << "usb_write failed";
     errno = err;
     return -1;
 }
@@ -395,21 +405,22 @@ int usb_read(usb_handle* handle, void* data, int len) {
     int err = 0;
     int orig_len = len;
 
-    D("usb_read %d", len);
+    DLOG(USB) << android::base::StringPrintf("usb_read %d", len);
     if (nullptr == handle) {
-        D("usb_read was passed NULL handle");
+        DLOG(USB) << "usb_read was passed NULL handle";
         err = EINVAL;
         goto fail;
     }
 
     while (len == orig_len) {
         if (!AdbReadEndpointSync(handle->adb_read_pipe, data, len, &read, time_out)) {
-            D("AdbReadEndpointSync failed: %s",
-              android::base::SystemErrorCodeToString(GetLastError()).c_str());
+            DLOG(USB) << android::base::StringPrintf(
+                    "AdbReadEndpointSync failed: %s",
+                    android::base::SystemErrorCodeToString(GetLastError()).c_str());
             err = EIO;
             goto fail;
         }
-        D("usb_read got: %ld, expected: %d", read, len);
+        DLOG(USB) << android::base::StringPrintf("usb_read got: %ld, expected: %d", read, len);
 
         data = (char*)data + read;
         len -= read;
@@ -421,11 +432,11 @@ fail:
     // Any failure should cause us to kick the device instead of leaving it a
     // zombie state with potential to hang.
     if (nullptr != handle) {
-        D("Kicking device due to error in usb_read");
+        DLOG(USB) << "Kicking device due to error in usb_read";
         usb_kick(handle);
     }
 
-    D("usb_read failed");
+    DLOG(USB) << "usb_read failed";
     errno = err;
     return -1;
 }
@@ -433,13 +444,14 @@ fail:
 // Wrapper around AdbCloseHandle() that logs diagnostics.
 static void _adb_close_handle(ADBAPIHANDLE adb_handle) {
     if (!AdbCloseHandle(adb_handle)) {
-        D("AdbCloseHandle(%p) failed: %s", adb_handle,
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbCloseHandle(%p) failed: %s", adb_handle,
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
     }
 }
 
 void usb_cleanup_handle(usb_handle* handle) {
-    D("usb_cleanup_handle");
+    DLOG(USB) << "usb_cleanup_handle";
     if (nullptr != handle) {
         if (nullptr != handle->interface_name) free(handle->interface_name);
         // AdbCloseHandle(pipe) will break any threads out of pending IO calls and
@@ -468,7 +480,7 @@ static void usb_kick_locked(usb_handle* handle) {
 }
 
 void usb_kick(usb_handle* handle) {
-    D("usb_kick");
+    DLOG(USB) << "usb_kick";
     if (nullptr != handle) {
         std::lock_guard<std::mutex> lock(usb_lock);
         usb_kick_locked(handle);
@@ -478,7 +490,7 @@ void usb_kick(usb_handle* handle) {
 }
 
 int usb_close(usb_handle* handle) {
-    D("usb_close");
+    DLOG(USB) << "usb_close";
 
     if (nullptr != handle) {
         // Remove handle from the list
@@ -507,8 +519,9 @@ int recognized_device(usb_handle* handle) {
     USB_DEVICE_DESCRIPTOR device_desc;
 
     if (!AdbGetUsbDeviceDescriptor(handle->adb_interface, &device_desc)) {
-        D("AdbGetUsbDeviceDescriptor failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbGetUsbDeviceDescriptor failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         return 0;
     }
 
@@ -516,8 +529,9 @@ int recognized_device(usb_handle* handle) {
     USB_INTERFACE_DESCRIPTOR interf_desc;
 
     if (!AdbGetUsbInterfaceDescriptor(handle->adb_interface, &interf_desc)) {
-        D("AdbGetUsbInterfaceDescriptor failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbGetUsbInterfaceDescriptor failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         return 0;
     }
 
@@ -536,10 +550,11 @@ int recognized_device(usb_handle* handle) {
     if (AdbGetEndpointInformation(handle->adb_interface, 0, &endpoint_info)) {
         handle->max_packet_size = endpoint_info.max_packet_size;
         handle->zero_mask = endpoint_info.max_packet_size - 1;
-        D("device zero_mask: 0x%x", handle->zero_mask);
+        DLOG(USB) << android::base::StringPrintf("device zero_mask: 0x%x", handle->zero_mask);
     } else {
-        D("AdbGetEndpointInformation failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbGetEndpointInformation failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
     }
 
     return 1;
@@ -555,8 +570,9 @@ void find_devices() {
     ADBAPIHANDLE enum_handle = AdbEnumInterfaces(usb_class_id, true, true, true);
 
     if (nullptr == enum_handle) {
-        D("AdbEnumInterfaces failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbEnumInterfaces failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
         return;
     }
 
@@ -568,7 +584,8 @@ void find_devices() {
             if (nullptr != handle) {
                 // Lets see if this interface (device) belongs to us
                 if (recognized_device(handle)) {
-                    D("adding a new device %ls", next_interface->device_name);
+                    DLOG(USB) << android::base::StringPrintf("adding a new device %ls",
+                                                             next_interface->device_name);
 
                     // We don't request a wchar_t string from AdbGetSerialNumber() because of a bug
                     // in adb_winusb_interface.cpp:CopyMemory(buffer, ser_num->bString,
@@ -584,8 +601,9 @@ void find_devices() {
                         if (!transport_server_owns_device(serial_number)) {
                             // We aren't allowed to communicate with this device. Don't open this
                             // device.
-                            D("ignoring device: not owned by this server serial: '%s'",
-                              serial_number);
+                            DLOG(USB) << android::base::StringPrintf(
+                                    "ignoring device: not owned by this server serial: '%s'",
+                                    serial_number);
                             usb_cleanup_handle(handle);
                             free(handle);
                             return;
@@ -594,13 +612,16 @@ void find_devices() {
                         if (register_new_device(handle)) {
                             register_usb_transport(handle, serial_number, nullptr, 1);
                         } else {
-                            D("register_new_device failed for %ls", next_interface->device_name);
+                            DLOG(USB) << android::base::StringPrintf(
+                                    "register_new_device failed for %ls",
+                                    next_interface->device_name);
                             usb_cleanup_handle(handle);
                             free(handle);
                         }
                     } else {
-                        D("cannot get serial number: %s",
-                          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+                        DLOG(USB) << android::base::StringPrintf(
+                                "cannot get serial number: %s",
+                                android::base::SystemErrorCodeToString(GetLastError()).c_str());
                         usb_cleanup_handle(handle);
                         free(handle);
                     }
@@ -616,8 +637,9 @@ void find_devices() {
 
     if (GetLastError() != ERROR_NO_MORE_ITEMS) {
         // Only ERROR_NO_MORE_ITEMS is expected at the end of enumeration.
-        D("AdbNextInterface failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(USB) << android::base::StringPrintf(
+                "AdbNextInterface failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
     }
 
     _adb_close_handle(enum_handle);

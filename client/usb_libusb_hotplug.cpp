@@ -56,18 +56,18 @@ static void process_device(libusb_device* raw_device) {
     }
 
     if (!device->IsInitialized()) {
-        VLOG(USB) << std::format("Can't init address='{}', serial='{}'", device->GetAddress(),
+        DLOG(USB) << std::format("Can't init address='{}', serial='{}'", device->GetAddress(),
                                  device->GetSerial());
         return;
     }
 
     if (!transport_server_owns_device(device->GetAddress(), device->GetSerial())) {
-        VLOG(USB) << "ignoring device " << device->GetSerial() << ": this server owns '"
+        DLOG(USB) << "ignoring device " << device->GetSerial() << ": this server owns '"
                   << transport_get_one_device() << "'";
         return;
     }
 
-    VLOG(USB) << "constructed LibusbConnection for device " << device->GetSerial();
+    DLOG(USB) << "constructed LibusbConnection for device " << device->GetSerial();
 
     auto address = device->GetAddress();
     auto serial = device->GetSerial();
@@ -95,12 +95,12 @@ static void device_disconnected(libusb_device* dev) {
             auto connection = connection_weak.lock();
             if (connection) {
                 connection->Stop();
-                VLOG(USB) << "libusb_hotplug: device disconnected: (Stop requested)";
+                DLOG(USB) << "libusb_hotplug: device disconnected: (Stop requested)";
                 if (connection->IsDetached() && connection->transport_ != nullptr) {
                     connection->OnError("Detached device has disconnected");
                 }
             } else {
-                VLOG(USB) << "libusb_hotplug: device disconnected: (Already destroyed)";
+                DLOG(USB) << "libusb_hotplug: device disconnected: (Already destroyed)";
             }
         });
         libusb_unref_device(device);
@@ -181,17 +181,17 @@ static void device_connected(libusb_device* device) {
 
 static auto& hotplug_queue = *new BlockingQueue<std::pair<libusb_hotplug_event, libusb_device*>>();
 static void hotplug_thread() {
-    VLOG(USB) << "libusb hotplug thread started";
+    DLOG(USB) << "libusb hotplug thread started";
     adb_thread_setname("libusb hotplug");
     while (true) {
         hotplug_queue.PopAll([](std::pair<libusb_hotplug_event, libusb_device*> pair) {
             libusb_hotplug_event event = pair.first;
             libusb_device* device = pair.second;
             if (event == LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED) {
-                VLOG(USB) << "libusb hotplug: device arrived";
+                DLOG(USB) << "libusb hotplug: device arrived";
                 device_connected(device);
             } else if (event == LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT) {
-                VLOG(USB) << "libusb hotplug: device left";
+                DLOG(USB) << "libusb hotplug: device left";
                 device_disconnected(device);
             } else {
                 LOG(WARNING) << "unknown libusb hotplug event: " << event;
@@ -243,7 +243,7 @@ static void usb_init_inhouse_hotplug() {
         adb_thread_setname("libusb_inhouse_hotplug");
         struct timeval timeout{(time_t)libusb_inhouse_hotplug::kScan_rate_s.count(), 0};
         while (true) {
-            VLOG(USB) << "libusb thread iteration";
+            DLOG(USB) << "libusb thread iteration";
             libusb_handle_events_timeout_completed(nullptr, &timeout, nullptr);
             libusb_inhouse_hotplug::scan();
         }
@@ -251,7 +251,7 @@ static void usb_init_inhouse_hotplug() {
 }
 
 void usb_init() {
-    VLOG(USB) << "initializing libusb...";
+    DLOG(USB) << "initializing libusb...";
     int rc = libusb_init(nullptr);
     if (rc != 0) {
         LOG(WARNING) << "failed to initialize libusb: " << libusb_error_name(rc);

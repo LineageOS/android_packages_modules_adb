@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG TRANSPORT
-
 #include "sysdeps.h"
 #include "transport.h"
 
@@ -40,6 +38,7 @@
 
 #include "adb.h"
 #include "adb_io.h"
+#include "adb_mdns.h"
 #include "adb_unique_fd.h"
 #include "adb_utils.h"
 #include "fdevent/fdevent.h"
@@ -59,10 +58,13 @@ static void adb_local_transport_max_port_env_override() {
         if (ParseUint(&env_max, env_max_s, nullptr) && env_max < 65536) {
             // < DEFAULT_ADB_LOCAL_TRANSPORT_PORT harmlessly mimics ADB_EMU=0
             adb_local_transport_max_port = env_max;
-            D("transport: ADB_LOCAL_TRANSPORT_MAX_PORT read as %d", adb_local_transport_max_port);
+            DLOG(TRANSPORT) << android::base::StringPrintf(
+                    "transport: ADB_LOCAL_TRANSPORT_MAX_PORT read as %d",
+                    adb_local_transport_max_port);
         } else {
-            D("transport: ADB_LOCAL_TRANSPORT_MAX_PORT '%s' invalid or >= 65536, so ignored",
-              env_max_s);
+            DLOG(TRANSPORT) << android::base::StringPrintf(
+                    "transport: ADB_LOCAL_TRANSPORT_MAX_PORT '%s' invalid or >= 65536, so ignored",
+                    env_max_s);
         }
     }
 }
@@ -91,10 +93,10 @@ void connect_device(const std::string& address, std::string* response) {
         return;
     }
 
-    D("connection requested to '%s'", address.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("connection requested to '%s'", address.c_str());
     unique_fd fd;
     int port;
-    std::string serial, prefix_addr;
+    std::string transport_name, prefix_addr;
 
     // If address does not match any socket type, it should default to TCP.
     if (address.starts_with("vsock:") || address.starts_with("localfilesystem:")) {
@@ -103,18 +105,21 @@ void connect_device(const std::string& address, std::string* response) {
         prefix_addr = "tcp:" + address;
     }
 
-    socket_spec_connect(&fd, prefix_addr, &port, &serial, response);
+    socket_spec_connect(&fd, prefix_addr, &port, &transport_name, response);
     if (fd.get() == -1) {
         return;
     }
     auto reconnect = [prefix_addr](atransport* t) {
+        if (prefix_addr.ends_with(MDNS_SERVICE_PROTOCOL)) {
+            return ReconnectResult::Abort;
+        }
         std::string response;
         unique_fd fd;
         int port;
         std::string serial;
         socket_spec_connect(&fd, prefix_addr, &port, &serial, &response);
         if (fd == -1) {
-            D("reconnect failed: %s", response.c_str());
+            LOG(INFO) << "reconnect " << serial << " failed: " << response;
             return ReconnectResult::Retry;
         }
         // This invokes the part of register_socket_transport() that needs to be
@@ -126,17 +131,20 @@ void connect_device(const std::string& address, std::string* response) {
     };
 
     int error;
-    if (!register_socket_transport(std::move(fd), serial, port, false, std::move(reconnect), false,
-                                   &error)) {
+    if (!register_socket_transport(std::move(fd), transport_name, port, false, std::move(reconnect),
+                                   false, &error)) {
         if (error == EALREADY) {
-            *response = android::base::StringPrintf("already connected to %s", serial.c_str());
+            *response =
+                    android::base::StringPrintf("already connected to %s", transport_name.c_str());
         } else if (error == EPERM) {
-            *response = android::base::StringPrintf("failed to authenticate to %s", serial.c_str());
+            *response = android::base::StringPrintf("failed to authenticate to %s",
+                                                    transport_name.c_str());
         } else {
-            *response = android::base::StringPrintf("failed to connect to %s", serial.c_str());
+            *response =
+                    android::base::StringPrintf("failed to connect to %s", transport_name.c_str());
         }
     } else {
-        *response = android::base::StringPrintf("connected to %s", serial.c_str());
+        *response = android::base::StringPrintf("connected to %s", transport_name.c_str());
     }
 }
 
@@ -160,7 +168,8 @@ int connect_emulator_arbitrary_ports(int console_port, int adb_port, std::string
     }
 
     if (fd >= 0) {
-        D("client: connected on remote on fd %d", fd.get());
+        DLOG(TRANSPORT) << android::base::StringPrintf("client: connected on remote on fd %d",
+                                                       fd.get());
         close_on_exec(fd.get());
         disable_tcp_nagle(fd.get());
         std::string serial = getEmulatorSerialString(console_port);
@@ -216,16 +225,16 @@ static void client_socket_thread(std::string_view) {
         // Try connecting retry ports.
         std::vector<RetryPort> next_ports;
         for (auto& port : ports) {
-            VLOG(TRANSPORT) << "retry port " << port.port << ", last retry_count "
+            DLOG(TRANSPORT) << "retry port " << port.port << ", last retry_count "
                             << port.retry_count;
             if (connect_emulator(port.port)) {
-                VLOG(TRANSPORT) << "retry port " << port.port << " successfully";
+                DLOG(TRANSPORT) << "retry port " << port.port << " successfully";
                 continue;
             }
             if (--port.retry_count > 0) {
                 next_ports.push_back(port);
             } else {
-                VLOG(TRANSPORT) << "stop retrying port " << port.port;
+                DLOG(TRANSPORT) << "stop retrying port " << port.port;
             }
         }
 
@@ -238,7 +247,7 @@ static void client_socket_thread(std::string_view) {
 }
 
 void init_emulator_scanner(const std::string& addr) {
-    VLOG(TRANSPORT) << "Starting emulator scanner on '" << addr << "'";
+    DLOG(TRANSPORT) << "Starting emulator scanner on '" << addr << "'";
     std::thread(client_socket_thread, addr).detach();
     adb_local_transport_max_port_env_override();
 }
@@ -248,7 +257,7 @@ struct EmulatorConnection : public FdConnection {
         : FdConnection(std::move(fd)), local_port_(local_port) {}
 
     ~EmulatorConnection() {
-        VLOG(TRANSPORT) << "remote_close, local_port = " << local_port_;
+        DLOG(TRANSPORT) << "remote_close, local_port = " << local_port_;
         std::unique_lock<std::mutex> lock(retry_ports_lock);
         RetryPort port;
         port.port = local_port_;
@@ -295,8 +304,9 @@ int init_socket_transport_emulator(atransport* t, unique_fd fd, int adb_port) {
     std::lock_guard<std::mutex> lock(emulator_transports_lock);
     atransport* existing_transport = find_emulator_transport_by_adb_port_locked(adb_port);
     if (existing_transport != nullptr) {
-        D("is_emulator transport for port %d already registered (%p)?", adb_port,
-          existing_transport);
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "is_emulator transport for port %d already registered (%p)?", adb_port,
+                existing_transport);
         return -1;
     }
     emulator_transports[adb_port] = t;

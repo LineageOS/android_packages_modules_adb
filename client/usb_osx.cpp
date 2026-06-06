@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include "client/usb.h"
@@ -293,8 +291,8 @@ AndroidInterfaceAdded(io_iterator_t iterator)
 
         (*dev)->Release(dev);
 
-        VLOG(USB) << android::base::StringPrintf("Found vid=%04x pid=%04x serial=%s\n",
-                        vendor, product, serial);
+        DLOG(USB) << android::base::StringPrintf("Found vid=%04x pid=%04x serial=%s\n", vendor,
+                                                 product, serial);
         if (devpath.empty()) {
             devpath = serial;
         }
@@ -306,8 +304,9 @@ AndroidInterfaceAdded(io_iterator_t iterator)
 
         if (!transport_server_owns_device(devpath, serial)) {
             // We aren't allowed to communicate with this device. Don't open this device.
-            D("ignoring device: not owned by this server dev_path: '%s', serial: '%s'",
-              devpath.c_str(), serial);
+            DLOG(USB) << android::base::StringPrintf(
+                    "ignoring device: not owned by this server dev_path: '%s', serial: '%s'",
+                    devpath.c_str(), serial);
             continue;
         }
 
@@ -320,7 +319,7 @@ AndroidInterfaceAdded(io_iterator_t iterator)
         }
         handle->devpath = devpath;
         usb_handle* handle_p = handle.get();
-        VLOG(USB) << "Add usb device " << serial;
+        DLOG(USB) << "Add usb device " << serial;
         LOG(INFO) << "reported max packet size for " << serial << " is " << handle->max_packet_size;
         AddDevice(std::move(handle));
         register_usb_transport(reinterpret_cast<::usb_handle*>(handle_p), serial, devpath.c_str(),
@@ -394,20 +393,20 @@ static std::string darwinErrorToString(IOReturn result) {
 
 static void dumpEndpointProperties(const std::string& label,
                                    const IOUSBEndpointProperties& properties) {
-    VLOG(USB) << std::endl << label;
-    VLOG(USB) << "    wMaxPacketSize=" << properties.wMaxPacketSize;
-    VLOG(USB) << "    bTransferType=" << static_cast<unsigned>(properties.bTransferType);
-    VLOG(USB) << "    bDirection=" << static_cast<unsigned>(properties.bDirection);
-    VLOG(USB) << "    bAlternateSetting=" << static_cast<unsigned>(properties.bAlternateSetting);
-    VLOG(USB) << "    bMult=" << static_cast<unsigned>(properties.bMult);
-    VLOG(USB) << "    bMaxBurst=" << static_cast<unsigned>(properties.bMaxBurst);
-    VLOG(USB) << "    bEndpointNumber=" << static_cast<unsigned>(properties.bEndpointNumber);
-    VLOG(USB) << "    bInterval=" << static_cast<unsigned>(properties.bInterval);
-    VLOG(USB) << "    bMaxStreams=" << static_cast<unsigned>(properties.bMaxStreams);
-    VLOG(USB) << "    bSyncType=" << static_cast<unsigned>(properties.bSyncType);
-    VLOG(USB) << "    bUsageType=" << static_cast<unsigned>(properties.bUsageType);
-    VLOG(USB) << "    bVersion=" << static_cast<unsigned>(properties.bVersion);
-    VLOG(USB) << "    wBytesPerInterval=" << static_cast<unsigned>(properties.wBytesPerInterval);
+    DLOG(USB) << std::endl << label;
+    DLOG(USB) << "    wMaxPacketSize=" << properties.wMaxPacketSize;
+    DLOG(USB) << "    bTransferType=" << static_cast<unsigned>(properties.bTransferType);
+    DLOG(USB) << "    bDirection=" << static_cast<unsigned>(properties.bDirection);
+    DLOG(USB) << "    bAlternateSetting=" << static_cast<unsigned>(properties.bAlternateSetting);
+    DLOG(USB) << "    bMult=" << static_cast<unsigned>(properties.bMult);
+    DLOG(USB) << "    bMaxBurst=" << static_cast<unsigned>(properties.bMaxBurst);
+    DLOG(USB) << "    bEndpointNumber=" << static_cast<unsigned>(properties.bEndpointNumber);
+    DLOG(USB) << "    bInterval=" << static_cast<unsigned>(properties.bInterval);
+    DLOG(USB) << "    bMaxStreams=" << static_cast<unsigned>(properties.bMaxStreams);
+    DLOG(USB) << "    bSyncType=" << static_cast<unsigned>(properties.bSyncType);
+    DLOG(USB) << "    bUsageType=" << static_cast<unsigned>(properties.bUsageType);
+    DLOG(USB) << "    bVersion=" << static_cast<unsigned>(properties.bVersion);
+    DLOG(USB) << "    wBytesPerInterval=" << static_cast<unsigned>(properties.wBytesPerInterval);
 }
 
 //* TODO: simplify this further since we only register to get ADB interface
@@ -456,7 +455,7 @@ static std::unique_ptr<usb_handle> CheckInterface(IOUSBInterfaceInterface550** i
     //* Iterate over the endpoints for this interface and find the first
     //* bulk in/out pipes available.  These will be our read/write pipes.
     for (endpoint = 1; endpoint <= interfaceNumEndpoints; ++endpoint) {
-        VLOG(USB) << std::endl << "Inspecting endpoint " << static_cast<unsigned>(endpoint);
+        DLOG(USB) << std::endl << "Inspecting endpoint " << static_cast<unsigned>(endpoint);
         IOUSBEndpointProperties properties = {.bVersion = kUSBEndpointPropertiesVersion3};
 
         // We only call GetPipePropertiesV3 so it populates the IOUSBEndpointProperties field
@@ -518,7 +517,7 @@ std::mutex& operate_device_lock = *new std::mutex();
 static void RunLoopThread() {
     adb_thread_setname("RunLoop");
 
-    VLOG(USB) << "RunLoopThread started";
+    DLOG(USB) << "RunLoopThread started";
     while (true) {
         {
             std::lock_guard<std::mutex> lock_guard(operate_device_lock);
@@ -529,11 +528,11 @@ static void RunLoopThread() {
         usb_inited_flag = true;
         std::this_thread::sleep_for(1s);
     }
-    VLOG(USB) << "RunLoopThread done";
+    DLOG(USB) << "RunLoopThread done";
 }
 
 void usb_cleanup() NO_THREAD_SAFETY_ANALYSIS {
-    VLOG(USB) << "Macos usb_cleanup";
+    DLOG(USB) << "Macos usb_cleanup";
     // Wait until usb operations in RunLoopThread finish, and prevent further operations.
     operate_device_lock.lock();
     close_usb_devices();

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 #include "adb_client.h"
 
@@ -37,7 +35,6 @@
 #include <vector>
 
 #include <android-base/file.h>
-#include <android-base/no_destructor.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <android-base/thread_annotations.h>
@@ -119,7 +116,7 @@ static std::optional<TransportId> switch_socket_transport(int fd, std::string* e
     LOG(DEBUG) << "Switch transport in progress: " << service;
 
     if (!adb_status(fd, error)) {
-        D("Switch transport failed: %s", error->c_str());
+        DLOG(ADB) << android::base::StringPrintf("Switch transport failed: %s", error->c_str());
         return std::nullopt;
     }
 
@@ -130,7 +127,7 @@ static std::optional<TransportId> switch_socket_transport(int fd, std::string* e
         }
     }
 
-    D("Switch transport success");
+    DLOG(ADB) << "Switch transport success";
     return result;
 }
 
@@ -191,12 +188,12 @@ static int _adb_connect(std::string_view service, TransportId* transport, std::s
         return -1;
     }
 
-    D("_adb_connect: return fd %d", fd.get());
+    DLOG(ADB) << android::base::StringPrintf("_adb_connect: return fd %d", fd.get());
     return fd.release();
 }
 
 bool adb_kill_server() {
-    D("adb_kill_server");
+    DLOG(ADB) << "adb_kill_server";
     std::string reason;
     unique_fd fd;
     if (!socket_spec_connect(&fd, __adb_server_socket_spec, nullptr, nullptr, &reason)) {
@@ -369,11 +366,11 @@ int adb_connect(TransportId* transport, std::string_view service, std::string* e
 
     unique_fd fd(_adb_connect(service, transport, error, force_switch_device));
     if (fd == -1) {
-        D("_adb_connect error: %s", error->c_str());
+        DLOG(ADB) << android::base::StringPrintf("_adb_connect error: %s", error->c_str());
     } else if(fd == -2) {
         fprintf(stderr, "* daemon still not running\n");
     }
-    D("adb_connect: return fd %d", fd.get());
+    DLOG(ADB) << android::base::StringPrintf("adb_connect: return fd %d", fd.get());
 
     return fd.release();
 }
@@ -397,7 +394,7 @@ bool adb_command(const std::string& service) {
 
 bool adb_query(const std::string& service, std::string* result, std::string* error,
                bool force_switch_device) {
-    D("adb_query: %s", service.c_str());
+    DLOG(ADB) << android::base::StringPrintf("adb_query: %s", service.c_str());
     unique_fd fd(adb_connect(nullptr, service, error, force_switch_device));
     if (fd < 0) {
         return false;

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG USB
-
 #include "sysdeps.h"
 
 #include "daemon/usb_ffs.h"
@@ -28,6 +26,7 @@
 #include <android-base/unique_fd.h>
 
 #include "adb.h"
+#include "usb_windows_guid.h"
 
 #define MAX_PACKET_SIZE_FS 64
 #define MAX_PACKET_SIZE_HS 512
@@ -85,7 +84,7 @@ struct usb_os_desc_ext_prop {
 using usb_os_desc_guid_t = usb_os_desc_ext_prop<20, 39>;
 usb_os_desc_guid_t os_desc_guid = {
     .bPropertyName = "DeviceInterfaceGUID",
-    .bProperty = "{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}",
+    .bProperty = ADB_WINDOWS_USB_CLASS_ID_STR,
 };
 
 struct usb_ext_prop_values {
@@ -280,8 +279,9 @@ bool open_functionfs(android::base::unique_fd* out_control, android::base::uniqu
         }
 
         if (adb_write(control.get(), &v2_descriptor, sizeof(v2_descriptor)) < 0) {
-            D("[ %s: Switching to V1_descriptor format errno=%s ]", USB_FFS_ADB_EP0,
-              strerror(errno));
+            DLOG(USB) << android::base::StringPrintf(
+                    "[ %s: Switching to V1_descriptor format errno=%s ]", USB_FFS_ADB_EP0,
+                    strerror(errno));
             v1_descriptor.header.magic = cpu_to_le32(FUNCTIONFS_DESCRIPTORS_MAGIC);
             v1_descriptor.header.length = cpu_to_le32(sizeof(v1_descriptor));
             v1_descriptor.header.fs_count = 3;

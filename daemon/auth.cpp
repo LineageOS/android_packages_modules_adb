@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG AUTH
-
 #include "sysdeps.h"
 
 #include <resolv.h>
@@ -33,7 +31,6 @@
 #include <adb/tls/adb_ca_list.h>
 #include <adbd_auth.h>
 #include <android-base/file.h>
-#include <android-base/no_destructor.h>
 #include <android-base/strings.h>
 #include <crypto_utils/android_pubkey.h>
 #include <openssl/obj_mac.h>
@@ -45,6 +42,7 @@
 #include "adb_auth.h"
 #include "adb_io.h"
 #include "daemon/adbd_wifi.h"
+#include "daemon/mdns.h"
 #include "fdevent/fdevent.h"
 #include "transport.h"
 #include "types.h"
@@ -60,38 +58,64 @@ static RSA* rsa_pkey = nullptr;
 static void adb_disconnected(void* unused, atransport* t);
 static struct adisconnect adb_disconnect = {adb_disconnected, nullptr};
 
-static android::base::NoDestructor<std::map<uint32_t, weak_ptr<atransport>>> transports;
+// A global map used to safely pass atransport objects across asynchronous boundaries.
+// This is used for high-latency or long-running tasks (e.g., waiting for user authorization
+// popup or performing a background TLS handshake) that must not block the fdevent thread.
+//
+// The "transport-to-callback" flow works as follows:
+// 1. An asynchronous operation (e.g., waiting for user authorization popup or background TLS
+//    handshake) needs to maintain a reference to an atransport.
+// 2. transport_to_callback_arg() is called on the fdevent thread to generate a unique ID
+//    and store a weak_ptr to the transport in this map.
+// 3. This unique ID is passed as an opaque 'void*' argument to the asynchronous system.
+// 4. When the asynchronous operation completes, it calls back into adbd (e.g.,
+//    adbd_auth_key_authorized).
+// 5. The callback invokes transport_from_callback_arg() on the fdevent thread with the unique ID.
+// 6. If the atransport is still alive, the function returns the raw pointer and removes the
+//    entry from this map. If the transport has been destroyed in the meantime (e.g., device
+//    unplugged or socket closed), it returns nullptr.
+[[clang::no_destroy]] static std::map<uint32_t, weak_ptr<atransport>> transports;
 static uint32_t transport_auth_id = 0;
 
 bool auth_required = true;
 bool socket_access_allowed = true;
 
+// Safely pass an atransport to an asynchronous callback.
+// This function stores a weak pointer to the transport in a global map and returns a unique ID.
+// The transport can then be retrieved using transport_from_callback_arg, which will return
+// nullptr if the transport has been destroyed in the meantime.
+// This function must be called on the fdevent thread.
 static void* transport_to_callback_arg(atransport* transport) {
+    CHECK_LOOPER_THREAD();
     uint32_t id = transport_auth_id++;
-    (*transports)[id] = transport->weak();
+    transports[id] = transport->weak();
     return reinterpret_cast<void*>(id);
 }
 
+// Retrieve an atransport from a callback argument.
+// This function must be called on the fdevent thread, as weak_ptr::get() requires it.
+// Returns the transport if it is still alive, or nullptr if it has been destroyed.
+// The entry is removed from the global map upon retrieval.
 static atransport* transport_from_callback_arg(void* id) {
+    CHECK_LOOPER_THREAD();
     uint64_t id_u64 = reinterpret_cast<uint64_t>(id);
     if (id_u64 > std::numeric_limits<uint32_t>::max()) {
         LOG(FATAL) << "transport_from_callback_arg called on out of range value: " << id_u64;
     }
 
     uint32_t id_u32 = static_cast<uint32_t>(id_u64);
-    auto it = transports->find(id_u32);
-    if (it == transports->end()) {
+    auto node = transports.extract(id_u32);
+    if (node.empty()) {
         LOG(ERROR) << "transport_from_callback_arg failed to find transport for id " << id_u32;
         return nullptr;
     }
 
-    atransport* t = it->second.get();
+    atransport* t = node.mapped().get();
     if (!t) {
         LOG(WARNING) << "transport_from_callback_arg found already destructed transport";
         return nullptr;
     }
 
-    transports->erase(it);
     return t;
 }
 
@@ -241,34 +265,33 @@ static void adbd_key_removed(const char* public_key, size_t len) {
 }
 
 void adbd_auth_init() {
-    // TODO: We have reached the point where we need to refactor this.
-    // Create a Framework class to abstract all this. Pass that object to each
-    // auth and wifi component so they can assign their own callbacks without having
-    // to expose their internals.
-    auto version = adbd_auth_get_max_version();
-    switch (version) {
-        case 1: {
-            AdbdAuthCallbacksV1 cb;
-            cb.version = 1;
-            cb.key_authorized = adbd_auth_key_authorized;
-            cb.key_removed = adbd_key_removed;
-            auth_ctx = adbd_auth_new(&cb);
-            break;
-        }
-        case 2: {
-            AdbdAuthCallbacksV2 cb;
-            cb.version = 2;
-            cb.key_authorized = adbd_auth_key_authorized;
-            cb.key_removed = adbd_key_removed;
-            cb.start_adbd_wifi = enable_wifi_debugging;
-            cb.stop_adbd_wifi = disable_wifi_debugging;
-            auth_ctx = adbd_auth_new(&cb);
-            break;
-        }
-        default: {
-            LOG(WARNING) << "Unknown libadbd_auth version";
-            break;
-        }
+    auto adbd_auth_version = adbd_auth_get_max_version();
+    auto max_handled_version = 3u;
+    LOG(INFO) << std::format("adbd_auth detected v={} (max_handled={})", adbd_auth_version,
+                             max_handled_version);
+    if (adbd_auth_version >= max_handled_version) {
+        AdbdAuthCallbacksV3 cb{};
+        cb.version = 3;
+        cb.key_authorized = adbd_auth_key_authorized;
+        cb.key_removed = adbd_key_removed;
+        cb.start_adbd_wifi = enable_wifi_debugging;
+        cb.stop_adbd_wifi = disable_wifi_debugging;
+        cb.on_framework_connected = on_framework_connected;
+        auth_ctx = adbd_auth_new(&cb);
+    } else if (adbd_auth_version == 2) {
+        AdbdAuthCallbacksV2 cb{};
+        cb.version = 2;
+        cb.key_authorized = adbd_auth_key_authorized;
+        cb.key_removed = adbd_key_removed;
+        cb.start_adbd_wifi = enable_wifi_debugging;
+        cb.stop_adbd_wifi = disable_wifi_debugging;
+        auth_ctx = adbd_auth_new(&cb);
+    } else {
+        AdbdAuthCallbacksV1 cb{};
+        cb.version = 1;
+        cb.key_authorized = adbd_auth_key_authorized;
+        cb.key_removed = adbd_key_removed;
+        auth_ctx = adbd_auth_new(&cb);
     }
 
     std::thread([]() {
@@ -278,10 +301,11 @@ void adbd_auth_init() {
     }).detach();
 
     adbd_wifi_init(auth_ctx);
+    adbd_mdns_init(auth_ctx);
 }
 
 void send_auth_request(atransport* t) {
-    VLOG(AUTH) << "Calling send_auth_request...";
+    DLOG(AUTH) << "Calling send_auth_request...";
 
     if (!adbd_auth_generate_token(t->token, sizeof(t->token))) {
         PLOG(ERROR) << "Error generating token";
@@ -297,19 +321,19 @@ void send_auth_request(atransport* t) {
 }
 
 void adbd_auth_verified(atransport* t) {
-    VLOG(AUTH) << "adb client authorized";
+    DLOG(AUTH) << "adb client authorized";
     handle_online(t);
     send_connect(t);
 }
 
 static void adb_disconnected(void* unused, atransport* t) {
-    VLOG(AUTH) << "ADB disconnect";
+    DLOG(AUTH) << "ADB disconnect";
     CHECK(t->auth_id.has_value());
     adbd_auth_notify_disconnect(auth_ctx, t->auth_id.value());
 }
 
 void adbd_auth_confirm_key(atransport* t) {
-    VLOG(AUTH) << "prompting user to authorize key";
+    DLOG(AUTH) << "prompting user to authorize key";
     t->AddDisconnect(&adb_disconnect);
     if (adbd_auth_prompt_user_with_id) {
         t->auth_id = adbd_auth_prompt_user_with_id(auth_ctx, t->auth_key.data(), t->auth_key.size(),
@@ -327,19 +351,19 @@ void adbd_notify_framework_connected_key(atransport* t) {
 int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
     if (!auth_required) {
         // Any key will do.
-        VLOG(AUTH) << __func__ << ": auth not required";
+        DLOG(AUTH) << __func__ << ": auth not required";
         return 1;
     }
 
     bool authorized = false;
     X509* cert = X509_STORE_CTX_get0_cert(ctx);
     if (cert == nullptr) {
-        VLOG(AUTH) << "got null x509 certificate";
+        DLOG(AUTH) << "got null x509 certificate";
         return 0;
     }
     bssl::UniquePtr<EVP_PKEY> evp_pkey(X509_get_pubkey(cert));
     if (evp_pkey == nullptr) {
-        VLOG(AUTH) << "got null evp_pkey from x509 certificate";
+        DLOG(AUTH) << "got null evp_pkey from x509 certificate";
         return 0;
     }
 
@@ -362,11 +386,13 @@ int adbd_tls_verify_cert(X509_STORE_CTX* ctx, std::string* auth_key) {
         bool verified = false;
         bssl::UniquePtr<EVP_PKEY> known_evp(EVP_PKEY_new());
         EVP_PKEY_set1_RSA(known_evp.get(), key);
-        if (EVP_PKEY_cmp(known_evp.get(), evp_pkey.get())) {
-            VLOG(AUTH) << "Matched auth_key=" << public_key;
+        int cmp_result = EVP_PKEY_cmp(known_evp.get(), evp_pkey.get());
+        if (cmp_result == 1) {
+            DLOG(AUTH) << "Matched auth_key=" << public_key;
             verified = true;
         } else {
-            VLOG(AUTH) << "auth_key doesn't match [" << public_key << "]";
+            DLOG(AUTH) << "auth_key doesn't match [" << public_key << "] EVP_PKEY_cmp returned "
+                       << cmp_result;
         }
         RSA_free(key);
         if (verified) {
@@ -390,20 +416,42 @@ void adbd_auth_tls_handshake(atransport* t) {
         CHECK(rsa_pkey);
     }
 
-    std::thread([t]() {
+    void* arg = transport_to_callback_arg(t);
+    auto connection = t->connection();
+    std::thread([arg, connection]() {
         std::string auth_key;
-        if (t->connection()->DoTlsHandshake(rsa_pkey, &auth_key)) {
-            VLOG(AUTH) << "auth_key=" << auth_key;
+        // To avoid blocking the fdevent thread, we run the handshake in a thread.
+        bool connected = connection->DoTlsHandshake(rsa_pkey, &auth_key);
+
+        // Move back to the fdevent thread to safely verify the transport's liveness
+        // and update its state. All transport state mutations and the
+        // transport_from_callback_arg() lookup must be performed on the looper
+        // thread to ensure thread-safety and avoid race conditions with
+        // transport destruction.
+        fdevent_run_on_looper([arg, auth_key = std::move(auth_key), connected]() {
+            atransport* t = transport_from_callback_arg(arg);
+            if (!t) {
+                if (connected) {
+                    LOG(ERROR) << "TLS handshake succeeded for deleted transport, ignoring";
+                }
+                return;
+            }
+
+            if (!connected) {
+                // Only allow one attempt at the handshake.
+                t->Kick();
+                return;
+            }
+
+            DLOG(AUTH) << "auth_key=" << auth_key;
             if (t->IsTcpDevice()) {
                 t->auth_key = auth_key;
                 adbd_wifi_secure_connect(t);
             } else {
+                // TODO(505788736): This code is most likely dead.
                 adbd_auth_verified(t);
                 adbd_notify_framework_connected_key(t);
             }
-        } else {
-            // Only allow one attempt at the handshake.
-            t->Kick();
-        }
+        });
     }).detach();
 }

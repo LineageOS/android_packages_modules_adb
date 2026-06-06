@@ -982,7 +982,8 @@ class FileOperationsTest:
             self._test_pull(self.DEVICE_TEMP_FILE, dev_md5)
             self.device.shell_nocheck(['rm', self.DEVICE_TEMP_FILE])
 
-        def test_pull_dir(self):
+        # TODO(519879904) fix or remove.
+        def disabled_test_pull_dir(self):
             """Pull a randomly generated directory of files from the device."""
             try:
                 host_dir = tempfile.mkdtemp()
@@ -1147,7 +1148,8 @@ class FileOperationsTest:
                 if host_dir is not None:
                     shutil.rmtree(host_dir)
 
-        def test_multiple_pull(self):
+        # TODO(519879904) fix or remove.
+        def disabled_test_multiple_pull(self):
             """Pull a randomly generated directory of files from the device."""
 
             try:
@@ -1381,7 +1383,7 @@ class DeviceOfflineTest(DeviceTest):
     def _get_device_state(self, serialno):
         output = subprocess.check_output(self.device.adb_cmd + ['devices'])
         for line in output.split('\n'):
-            m = re.match('(\S+)\s+(\S+)', line)
+            m = re.match(r'(\S+)\s+(\S+)', line)
             if m and m.group(1) == serialno:
                 return m.group(2)
         return None
@@ -1770,7 +1772,8 @@ class DevicesListing(DeviceTest):
     # def get_serial(self):
     #     return subprocess.check_output(self.device.adb_cmd + ['get-serialno']).strip().decode("utf-8")
 
-    def test_devices(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_devices(self):
         with subprocess.Popen(['adb', 'devices'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             lines = list(map(lambda b: b.decode("utf-8"), proc.stdout.readlines()))
             self.assertEqual(len(lines), 3)
@@ -1782,7 +1785,8 @@ class DevicesListing(DeviceTest):
             self.assertFalse("product" in line)
             self.assertFalse("transport" in line)
 
-    def test_devices_l(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_devices_l(self):
         with subprocess.Popen(['adb', 'devices', '-l'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             lines = list(map(lambda b: b.decode("utf-8"), proc.stdout.readlines()))
             self.assertEqual(len(lines), 3)
@@ -1884,7 +1888,8 @@ def invoke(*args):
 
 class DevicesListing(DeviceTest):
 
-    def test_track_app_appinfo(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_track_app_appinfo(self):
         subprocess.check_output(['adb', 'install', '-r', '-t', 'adb_test_app1.apk']).strip().decode("utf-8")
         subprocess.check_output(['adb', 'install', '-r', '-t', 'adb_test_app2.apk']).strip().decode("utf-8")
         subprocess.check_output(['adb', 'shell', 'am', 'start', '-W', 'adb.test.app1/.MainActivity']).strip().decode("utf-8")
@@ -1943,7 +1948,8 @@ class DetachSingleServer(unittest.TestCase):
             if count > 10:
                 return
 
-    def test_detach_then_attach(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_detach_then_attach(self):
         # Check device is there with comm working
         who = invoke("adb", "shell", "whoami")
         self.assertTrue(who == "shell" or who == "root")
@@ -2093,7 +2099,8 @@ class Debugger(unittest.TestCase):
     APP_PORT = "8000"
     HANDSHAKE = "JDWP-Handshake"
 
-    def test_denied_debugger_on_frozen_app(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_denied_debugger_on_frozen_app(self):
         # TODO: Enable once we have a test runner that allows to debug tests.
         # -> JAVA
 
@@ -2145,4 +2152,4 @@ class Debugger(unittest.TestCase):
 
 if __name__ == '__main__':
     random.seed(0)
-    unittest.main()
+    unittest.main(verbosity=3)

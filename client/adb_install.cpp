@@ -150,7 +150,7 @@ static void read_status_line(int fd, char* buf, size_t count) {
 }
 
 static unique_fd send_command(const std::vector<std::string>& cmd_args, std::string* error) {
-    VLOG(ADB) << "pm command: '" << android::base::Join(cmd_args, " ") << "'";
+    DLOG(ADB) << "pm command: '" << android::base::Join(cmd_args, " ") << "'";
     if (is_abb_exec_supported()) {
         return send_abb_exec_command(cmd_args, error);
     } else {
@@ -328,9 +328,9 @@ static int install_app_incremental(int argc, const char** argv, bool wait, bool 
 
     auto files = incremental::Files{argv + first_apk, argv + last_apk + 1};
     if (silent) {
-        // For a silent installation we want to do the lightweight check first and bail early and
-        // quietly if it fails.
-        if (!incremental::can_install(files)) {
+        // For a silent installation we want to do the lightweight check first and return early if
+        // we shouldn't use incremental install for the given files.
+        if (!incremental::should_use_incremental_by_default(files)) {
             return -1;
         }
     }

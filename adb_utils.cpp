@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "adb_utils.h"
 #include "adb_unique_fd.h"
 
@@ -277,7 +275,8 @@ std::string adb_get_homedir_path() {
     WCHAR path[MAX_PATH];
     const HRESULT hr = SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, 0, path);
     if (FAILED(hr)) {
-        D("SHGetFolderPathW failed: %s", android::base::SystemErrorCodeToString(hr).c_str());
+        DLOG(ADB) << android::base::StringPrintf(
+                "SHGetFolderPathW failed: %s", android::base::SystemErrorCodeToString(hr).c_str());
         return {};
     }
     std::string home_str;
@@ -312,7 +311,7 @@ std::string adb_get_android_dir_path() {
     std::string android_dir = user_dir + OS_PATH_SEPARATOR + ".android";
     struct stat buf;
     if (stat(android_dir.c_str(), &buf) == -1) {
-        if (adb_mkdir(android_dir, 0750) == -1) {
+        if (adb_mkdir(android_dir, 0750) == -1 && errno != EEXIST) {
             PLOG(FATAL) << "Cannot mkdir '" << android_dir << "'";
         }
     }

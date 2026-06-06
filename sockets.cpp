@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SOCKETS
-
 #include "sysdeps.h"
 
 #include <ctype.h>
@@ -120,12 +118,13 @@ enum class SocketFlushResult {
 };
 
 static SocketFlushResult local_socket_flush_incoming(asocket* s) {
-    D("LS(%u) %s: %zu bytes in queue", s->id, __func__, s->packet_queue.size());
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%u) %s: %zu bytes in queue", s->id, __func__,
+                                                 s->packet_queue.size());
     uint32_t bytes_flushed = 0;
     if (!s->packet_queue.empty()) {
         std::vector<adb_iovec> iov = s->packet_queue.iovecs();
         ssize_t rc = adb_writev(s->fd, iov.data(), iov.size());
-        D("LS(%u) %s: rc = %zd", s->id, __func__, rc);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%u) %s: rc = %zd", s->id, __func__, rc);
         if (rc > 0) {
             bytes_flushed = rc;
             if (static_cast<size_t>(rc) == s->packet_queue.size()) {
@@ -184,8 +183,9 @@ static bool local_socket_flush_outgoing(asocket* s) {
 
     while (avail > 0) {
         r = adb_read(s->fd, x, avail);
-        D("LS(%d): post adb_read(fd=%d,...) r=%d (errno=%d) avail=%zu", s->id, s->fd, r,
-          r < 0 ? errno : 0, avail);
+        DLOG(SOCKETS) << android::base::StringPrintf(
+                "LS(%d): post adb_read(fd=%d,...) r=%d (errno=%d) avail=%zu", s->id, s->fd, r,
+                r < 0 ? errno : 0, avail);
         if (r == -1) {
             if (errno == EAGAIN) {
                 break;
@@ -200,7 +200,8 @@ static bool local_socket_flush_outgoing(asocket* s) {
         is_eof = 1;
         break;
     }
-    D("LS(%d): fd=%d post avail loop. r=%d is_eof=%d", s->id, s->fd, r, is_eof);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): fd=%d post avail loop. r=%d is_eof=%d",
+                                                 s->id, s->fd, r, is_eof);
 
     if (avail != max_payload && s->peer) {
         data.resize(max_payload - avail);
@@ -215,7 +216,8 @@ static bool local_socket_flush_outgoing(asocket* s) {
         }
 
         r = s->peer->enqueue(s->peer, std::move(data));
-        D("LS(%u): fd=%d post peer->enqueue(). r=%d", saved_id, saved_fd, r);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%u): fd=%d post peer->enqueue(). r=%d",
+                                                     saved_id, saved_fd, r);
 
         if (r < 0) {
             // Error return means they closed us as a side-effect and we must
@@ -230,18 +232,21 @@ static bool local_socket_flush_outgoing(asocket* s) {
         if (r > 0) {
             if (s->available_send_bytes) {
                 if (*s->available_send_bytes <= 0) {
-                    D("LS(%u): send buffer full (%" PRId64 ")", saved_id, *s->available_send_bytes);
+                    DLOG(SOCKETS) << android::base::StringPrintf(
+                            "LS(%u): send buffer full (%" PRId64 ")", saved_id,
+                            *s->available_send_bytes);
                     fdevent_del(s->fde, FDE_READ);
                 }
             } else {
-                D("LS(%u): acks not deferred, blocking", saved_id);
+                DLOG(SOCKETS) << android::base::StringPrintf("LS(%u): acks not deferred, blocking",
+                                                             saved_id);
                 fdevent_del(s->fde, FDE_READ);
             }
         }
     }
 
     if (is_eof) {
-        D(" closing because is_eof=%d", is_eof);
+        DLOG(SOCKETS) << android::base::StringPrintf(" closing because is_eof=%d", is_eof);
         s->close(s);
         return false;
     }
@@ -250,7 +255,7 @@ static bool local_socket_flush_outgoing(asocket* s) {
 }
 
 static int local_socket_enqueue(asocket* s, apacket::payload_type data) {
-    D("LS(%d): enqueue %zu", s->id, data.size());
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): enqueue %zu", s->id, data.size());
 
     s->packet_queue.append(std::move(data));
     switch (local_socket_flush_incoming(s)) {
@@ -328,7 +333,7 @@ static void deferred_close(unique_fd fd) {
 static void local_socket_destroy(asocket* s) {
     int exit_on_close = s->exit_on_close;
 
-    D("LS(%d): destroying fde.fd=%d", s->id, s->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): destroying fde.fd=%d", s->id, s->fd);
 
     deferred_close(fdevent_release(s->fde));
 
@@ -336,16 +341,18 @@ static void local_socket_destroy(asocket* s) {
     delete s;
 
     if (exit_on_close) {
-        D("local_socket_destroy: exiting");
+        DLOG(SOCKETS) << "local_socket_destroy: exiting";
         exit(0);
     }
 }
 
 static void local_socket_close(asocket* s) {
-    D("entered local_socket_close. LS(%d) fd=%d", s->id, s->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf("entered local_socket_close. LS(%d) fd=%d", s->id,
+                                                 s->fd);
     std::lock_guard<std::recursive_mutex> lock(local_socket_list_lock);
     if (s->peer) {
-        D("LS(%d): closing peer. peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
+        DLOG(SOCKETS) << android::base::StringPrintf(
+                "LS(%d): closing peer. peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
         /* Note: it's important to call shutdown before disconnecting from
          * the peer, this ensures that remote sockets can still get the id
          * of the local socket they're connected to, to send a CLOSE()
@@ -364,24 +371,26 @@ static void local_socket_close(asocket* s) {
     if (s->closing || s->has_write_error || s->packet_queue.empty()) {
         int id = s->id;
         local_socket_destroy(s);
-        D("LS(%d): closed", id);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): closed", id);
         return;
     }
 
     /* otherwise, put on the closing list
     */
-    D("LS(%d): closing", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): closing", s->id);
     s->closing = true;
     fdevent_del(s->fde, FDE_READ);
     remove_socket(s);
-    D("LS(%d): put on socket_closing_list fd=%d", s->id, s->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): put on socket_closing_list fd=%d", s->id,
+                                                 s->fd);
     local_socket_closing_list.push_back(s);
     CHECK_EQ(FDE_WRITE, s->fde->state & FDE_WRITE);
 }
 
 static void local_socket_event_func(int fd, unsigned ev, void* _s) {
     asocket* s = reinterpret_cast<asocket*>(_s);
-    D("LS(%d): event_func(fd=%d(==%d), ev=%04x)", s->id, s->fd, fd, ev);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): event_func(fd=%d(==%d), ev=%04x)", s->id,
+                                                 s->fd, fd, ev);
 
     /* put the FDE_WRITE processing before the FDE_READ
     ** in order to simplify the code.
@@ -410,7 +419,7 @@ static void local_socket_event_func(int fd, unsigned ev, void* _s) {
         ** catching it here means we may skip the last few
         ** bytes of readable data.
         */
-        D("LS(%d): FDE_ERROR (fd=%d)", s->id, s->fd);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): FDE_ERROR (fd=%d)", s->id, s->fd);
         return;
     }
 }
@@ -427,8 +436,9 @@ void local_socket_ack(asocket* s, std::optional<int32_t> acked_bytes) {
     }
 
     if (s->available_send_bytes.has_value()) {
-        D("LS(%d) received delayed ack, available bytes: %" PRId64 " += %" PRIu32, s->id,
-          *s->available_send_bytes, *acked_bytes);
+        DLOG(SOCKETS) << android::base::StringPrintf(
+                "LS(%d) received delayed ack, available bytes: %" PRId64 " += %" PRIu32, s->id,
+                *s->available_send_bytes, *acked_bytes);
 
         // This can't (reasonably) overflow: available_send_bytes is 64-bit.
         *s->available_send_bytes += *acked_bytes;
@@ -436,7 +446,7 @@ void local_socket_ack(asocket* s, std::optional<int32_t> acked_bytes) {
             s->ready(s);
         }
     } else {
-        D("LS(%d) received ack", s->id);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%d) received ack", s->id);
         s->ready(s);
     }
 }
@@ -452,7 +462,7 @@ asocket* create_local_socket(unique_fd ufd) {
     install_local_socket(s);
 
     s->fde = fdevent_create(fd, local_socket_event_func, s);
-    D("LS(%d): created (fd=%d)", s->id, s->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): created (fd=%d)", s->id, s->fd);
     return s;
 }
 
@@ -470,13 +480,13 @@ asocket* create_local_service_socket(std::string_view name, atransport* transpor
     int fd_value = fd.get();
     asocket* s = create_local_socket(std::move(fd));
     s->transport = transport;
-    VLOG(SOCKETS) << "LS(" << s->id << "): bound to '" << name << "' via " << fd_value;
+    DLOG(SOCKETS) << "LS(" << s->id << "): bound to '" << name << "' via " << fd_value;
 
 #if !ADB_HOST
     if ((name.starts_with("root:") && getuid() != 0 && __android_log_is_debuggable()) ||
         (name.starts_with("unroot:") && getuid() == 0) || name.starts_with("usb:") ||
         name.starts_with("tcpip:")) {
-        D("LS(%d): enabling exit_on_close", s->id);
+        DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): enabling exit_on_close", s->id);
         s->exit_on_close = 1;
     }
 #endif
@@ -485,7 +495,9 @@ asocket* create_local_service_socket(std::string_view name, atransport* transpor
 }
 
 static int remote_socket_enqueue(asocket* s, apacket::payload_type data) {
-    D("entered remote_socket_enqueue RS(%d) WRITE fd=%d peer.fd=%d", s->id, s->fd, s->peer->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf(
+            "entered remote_socket_enqueue RS(%d) WRITE fd=%d peer.fd=%d", s->id, s->fd,
+            s->peer->fd);
     apacket* p = get_apacket();
 
     p->msg.command = A_WRTE;
@@ -505,7 +517,8 @@ static int remote_socket_enqueue(asocket* s, apacket::payload_type data) {
 }
 
 static void remote_socket_ready(asocket* s) {
-    D("entered remote_socket_ready RS(%d) OKAY fd=%d peer.fd=%d", s->id, s->fd, s->peer->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf(
+            "entered remote_socket_ready RS(%d) OKAY fd=%d peer.fd=%d", s->id, s->fd, s->peer->fd);
     apacket* p = get_apacket();
     p->msg.command = A_OKAY;
     p->msg.arg0 = s->peer->id;
@@ -514,8 +527,9 @@ static void remote_socket_ready(asocket* s) {
 }
 
 static void remote_socket_shutdown(asocket* s) {
-    D("entered remote_socket_shutdown RS(%d) CLOSE fd=%d peer->fd=%d", s->id, s->fd,
-      s->peer ? s->peer->fd : -1);
+    DLOG(SOCKETS) << android::base::StringPrintf(
+            "entered remote_socket_shutdown RS(%d) CLOSE fd=%d peer->fd=%d", s->id, s->fd,
+            s->peer ? s->peer->fd : -1);
     apacket* p = get_apacket();
     p->msg.command = A_CLSE;
     if (s->peer) {
@@ -528,12 +542,14 @@ static void remote_socket_shutdown(asocket* s) {
 static void remote_socket_close(asocket* s) {
     if (s->peer) {
         s->peer->peer = nullptr;
-        D("RS(%d) peer->close()ing peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
+        DLOG(SOCKETS) << android::base::StringPrintf(
+                "RS(%d) peer->close()ing peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
         s->peer->close(s->peer);
     }
-    D("entered remote_socket_close RS(%d) CLOSE fd=%d peer->fd=%d", s->id, s->fd,
-      s->peer ? s->peer->fd : -1);
-    D("RS(%d): closed", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf(
+            "entered remote_socket_close RS(%d) CLOSE fd=%d peer->fd=%d", s->id, s->fd,
+            s->peer ? s->peer->fd : -1);
+    DLOG(SOCKETS) << android::base::StringPrintf("RS(%d): closed", s->id);
     delete s;
 }
 
@@ -553,7 +569,7 @@ asocket* create_remote_socket(unsigned id, atransport* t) {
     s->close = remote_socket_close;
     s->transport = t;
 
-    D("RS(%d): created", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf("RS(%d): created", s->id);
     return s;
 }
 
@@ -564,10 +580,11 @@ void connect_to_remote(asocket* s, std::string_view destination) {
     // allowed to connect locally) can be applied.
     s->transport->UpdateReverseConfig(destination);
 #endif
-    D("Connect_to_remote call RS(%d) fd=%d", s->id, s->fd);
+    DLOG(SOCKETS) << android::base::StringPrintf("Connect_to_remote call RS(%d) fd=%d", s->id,
+                                                 s->fd);
     apacket* p = get_apacket();
 
-    VLOG(ADB) << "LS(" << s->id << ": connect(" << destination << ")";
+    DLOG(ADB) << "LS(" << s->id << ": connect(" << destination << ")";
     p->msg.command = A_OPEN;
     p->msg.arg0 = s->id;
 
@@ -787,7 +804,7 @@ static int smart_socket_enqueue(asocket* s, apacket::payload_type data) {
     TransportId transport_id = 0;
     TransportType type = kTransportAny;
 
-    D("SS(%d): enqueue %zu", s->id, data.size());
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): enqueue %zu", s->id, data.size());
 
     if (s->smart_socket_data.empty()) {
         // TODO: Make this an IOVector?
@@ -803,24 +820,26 @@ static int smart_socket_enqueue(asocket* s, apacket::payload_type data) {
 
     uint32_t len = unhex(s->smart_socket_data.data(), 4);
     if (len == 0 || len > MAX_PAYLOAD) {
-        D("SS(%d): bad size (%u)", s->id, len);
+        DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): bad size (%u)", s->id, len);
         goto fail;
     }
 
-    D("SS(%d): len is %u", s->id, len);
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): len is %u", s->id, len);
     /* can't do anything until we have the full header */
     if ((len + 4) > s->smart_socket_data.size()) {
-        D("SS(%d): waiting for %zu more bytes", s->id, len + 4 - s->smart_socket_data.size());
+        DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): waiting for %zu more bytes", s->id,
+                                                     len + 4 - s->smart_socket_data.size());
         return 0;
     }
 
     s->smart_socket_data[len + 4] = 0;
 
-    D("SS(%d): '%s'", s->id, (char*)(s->smart_socket_data.data() + 4));
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): '%s'", s->id,
+                                                 (char*)(s->smart_socket_data.data() + 4));
 
     service = std::string_view(s->smart_socket_data).substr(4);
 
-    VLOG(SERVICES) << "service request: '" << service << "'";
+    DLOG(SERVICES) << "service request: '" << service << "'";
 
     // TODO: These should be handled in handle_host_request.
     if (android::base::ConsumePrefix(&service, "host-serial:")) {
@@ -859,11 +878,11 @@ static int smart_socket_enqueue(asocket* s, apacket::payload_type data) {
 
         switch (host_request_result) {
             case HostRequestResult::Handled:
-                VLOG(SERVICES) << "SS(" << s->id << "): handled host service '" << service << "'";
+                DLOG(SERVICES) << "SS(" << s->id << "): handled host service '" << service << "'";
                 goto fail;
 
             case HostRequestResult::SwitchedTransport:
-                D("SS(%d): okay transport", s->id);
+                DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): okay transport", s->id);
                 s->smart_socket_data.clear();
                 return 0;
 
@@ -878,7 +897,7 @@ static int smart_socket_enqueue(asocket* s, apacket::payload_type data) {
         // TODO: Convert to string_view.
         s2 = host_service_to_socket(service, serial, transport_id);
         if (s2 == nullptr) {
-            VLOG(SERVICES) << "SS(" << s->id << "): couldn't create host service '" << service
+            DLOG(SERVICES) << "SS(" << s->id << "): couldn't create host service '" << service
                            << "'";
             std::string msg = std::string("unknown host service '") + std::string(service) + "'";
             SendFail(s->peer->fd, msg);
@@ -900,7 +919,7 @@ static int smart_socket_enqueue(asocket* s, apacket::payload_type data) {
         s->peer->peer = s2;
         s2->peer = s->peer;
         s->peer = nullptr;
-        D("SS(%d): okay", s->id);
+        DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): okay", s->id);
         s->close(s);
 
         /* initial state is "ready" */
@@ -946,11 +965,11 @@ fail:
 }
 
 static void smart_socket_ready(asocket* s) {
-    D("SS(%d): ready", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): ready", s->id);
 }
 
 static void smart_socket_close(asocket* s) {
-    D("SS(%d): closed", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d): closed", s->id);
     if (s->peer) {
         s->peer->peer = nullptr;
         s->peer->close(s->peer);
@@ -960,19 +979,19 @@ static void smart_socket_close(asocket* s) {
 }
 
 static asocket* create_smart_socket() {
-    D("Creating smart socket");
+    DLOG(SOCKETS) << "Creating smart socket";
     asocket* s = new asocket();
     s->enqueue = smart_socket_enqueue;
     s->ready = smart_socket_ready;
     s->shutdown = nullptr;
     s->close = smart_socket_close;
 
-    D("SS(%d)", s->id);
+    DLOG(SOCKETS) << android::base::StringPrintf("SS(%d)", s->id);
     return s;
 }
 
 void connect_to_smartsocket(asocket* s) {
-    D("Connecting to smart socket");
+    DLOG(SOCKETS) << "Connecting to smart socket";
     asocket* ss = create_smart_socket();
     s->peer = ss;
     ss->peer = s;

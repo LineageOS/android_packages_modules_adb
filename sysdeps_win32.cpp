@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SYSDEPS
-
 #include "sysdeps.h"
 
 #include <lmcons.h>
@@ -104,8 +102,9 @@ void handle_deleter::operator()(HANDLE h) {
     // only need to check for INVALID_HANDLE_VALUE.
     if (h != INVALID_HANDLE_VALUE) {
         if (!CloseHandle(h)) {
-            D("CloseHandle(%p) failed: %s", h,
-              android::base::SystemErrorCodeToString(GetLastError()).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "CloseHandle(%p) failed: %s", h,
+                    android::base::SystemErrorCodeToString(GetLastError()).c_str());
         }
     }
 }
@@ -148,7 +147,8 @@ static FH _fh_from_int(borrowed_fd bfd, const char* func) {
     fd -= WIN32_FH_BASE;
 
     if (fd < 0 || fd >= WIN32_MAX_FHS) {
-        D("_fh_from_int: invalid fd %d passed to %s", fd + WIN32_FH_BASE, func);
+        DLOG(SYSDEPS) << android::base::StringPrintf("_fh_from_int: invalid fd %d passed to %s",
+                                                     fd + WIN32_FH_BASE, func);
         errno = EBADF;
         return nullptr;
     }
@@ -156,7 +156,8 @@ static FH _fh_from_int(borrowed_fd bfd, const char* func) {
     f = &_win32_fhs[fd];
 
     if (f->used == 0) {
-        D("_fh_from_int: invalid fd %d passed to %s", fd + WIN32_FH_BASE, func);
+        DLOG(SYSDEPS) << android::base::StringPrintf("_fh_from_int: invalid fd %d passed to %s",
+                                                     fd + WIN32_FH_BASE, func);
         errno = EBADF;
         return nullptr;
     }
@@ -189,7 +190,7 @@ static FH _fh_alloc(FHClass clazz) {
         }
     }
 
-    D("_fh_alloc: no more free file descriptors");
+    DLOG(SYSDEPS) << "_fh_alloc: no more free file descriptors";
     errno = EMFILE;  // Too many open files
     return nullptr;
 }
@@ -253,7 +254,8 @@ static int _fh_file_read(FH f, void* buf, int len) {
     DWORD read_bytes;
 
     if (!ReadFile(f->fh_handle, buf, (DWORD)len, &read_bytes, nullptr)) {
-        D("adb_read: could not read %d bytes from %s", len, f->name);
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_read: could not read %d bytes from %s",
+                                                     len, f->name);
         errno = EIO;
         return -1;
     } else if (read_bytes < (DWORD)len) {
@@ -266,7 +268,8 @@ static int _fh_file_write(FH f, const void* buf, int len) {
     DWORD wrote_bytes;
 
     if (!WriteFile(f->fh_handle, buf, (DWORD)len, &wrote_bytes, nullptr)) {
-        D("adb_file_write: could not write %d bytes from %s", len, f->name);
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_file_write: could not write %d bytes from %s", len, f->name);
         errno = EIO;
         return -1;
     } else if (wrote_bytes < (DWORD)len) {
@@ -359,7 +362,8 @@ int adb_open(const char* path, int options) {
             desiredAccess = GENERIC_READ | GENERIC_WRITE;
             break;
         default:
-            D("adb_open: invalid options (0x%0x)", options);
+            DLOG(SYSDEPS) << android::base::StringPrintf("adb_open: invalid options (0x%0x)",
+                                                         options);
             errno = EINVAL;
             return -1;
     }
@@ -379,27 +383,28 @@ int adb_open(const char* path, int options) {
     if (f->fh_handle == INVALID_HANDLE_VALUE) {
         const DWORD err = GetLastError();
         _fh_close(f);
-        D("adb_open: could not open '%s': ", path);
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_open: could not open '%s': ", path);
         switch (err) {
             case ERROR_FILE_NOT_FOUND:
-                D("file not found");
+                DLOG(SYSDEPS) << "file not found";
                 errno = ENOENT;
                 return -1;
 
             case ERROR_PATH_NOT_FOUND:
-                D("path not found");
+                DLOG(SYSDEPS) << "path not found";
                 errno = ENOTDIR;
                 return -1;
 
             default:
-                D("unknown error: %s", android::base::SystemErrorCodeToString(err).c_str());
+                DLOG(SYSDEPS) << android::base::StringPrintf(
+                        "unknown error: %s", android::base::SystemErrorCodeToString(err).c_str());
                 errno = ENOENT;
                 return -1;
         }
     }
 
     snprintf(f->name, sizeof(f->name), "%d(%s)", _fh_to_int(f), path);
-    D("adb_open: '%s' => fd %d", path, _fh_to_int(f));
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_open: '%s' => fd %d", path, _fh_to_int(f));
     return _fh_to_int(f);
 }
 
@@ -422,26 +427,27 @@ int adb_creat(const char* path, int mode) {
     if (f->fh_handle == INVALID_HANDLE_VALUE) {
         const DWORD err = GetLastError();
         _fh_close(f);
-        D("adb_creat: could not open '%s': ", path);
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_creat: could not open '%s': ", path);
         switch (err) {
             case ERROR_FILE_NOT_FOUND:
-                D("file not found");
+                DLOG(SYSDEPS) << "file not found";
                 errno = ENOENT;
                 return -1;
 
             case ERROR_PATH_NOT_FOUND:
-                D("path not found");
+                DLOG(SYSDEPS) << "path not found";
                 errno = ENOTDIR;
                 return -1;
 
             default:
-                D("unknown error: %s", android::base::SystemErrorCodeToString(err).c_str());
+                DLOG(SYSDEPS) << android::base::StringPrintf(
+                        "unknown error: %s", android::base::SystemErrorCodeToString(err).c_str());
                 errno = ENOENT;
                 return -1;
         }
     }
     snprintf(f->name, sizeof(f->name), "%d(%s)", _fh_to_int(f), path);
-    D("adb_creat: '%s' => fd %d", path, _fh_to_int(f));
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_creat: '%s' => fd %d", path, _fh_to_int(f));
     return _fh_to_int(f);
 }
 
@@ -463,7 +469,8 @@ int adb_pread(borrowed_fd fd, void* buf, int len, off64_t offset) {
     DWORD bytes_read;
     if (!::ReadFile(adb_get_os_handle(fd), buf, static_cast<DWORD>(len), &bytes_read,
                     &overlapped)) {
-        D("adb_pread: could not read %d bytes from FD %d", len, fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_pread: could not read %d bytes from FD %d", len, fd.get());
         switch (::GetLastError()) {
             case ERROR_IO_PENDING:
                 errno = EAGAIN;
@@ -504,7 +511,8 @@ int adb_pwrite(borrowed_fd fd, const void* buf, int len, off64_t offset) {
     params.OffsetHigh = static_cast<DWORD>(offset >> 32);
     DWORD bytes_written = 0;
     if (!::WriteFile(adb_get_os_handle(fd), buf, len, &bytes_written, &params)) {
-        D("adb_pwrite: could not write %d bytes to FD %d", len, fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_pwrite: could not write %d bytes to FD %d", len, fd.get());
         switch (::GetLastError()) {
             case ERROR_IO_PENDING:
                 errno = EAGAIN;
@@ -534,7 +542,7 @@ int adb_close(int fd) {
         return -1;
     }
 
-    D("adb_close: %s", f->name);
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_close: %s", f->name);
     _fh_close(f);
     return 0;
 }
@@ -547,7 +555,7 @@ HANDLE adb_get_os_handle(borrowed_fd fd) {
         return nullptr;
     }
 
-    D("adb_get_os_handle: %s", f->name);
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_get_os_handle: %s", f->name);
     const intptr_t intptr_handle = f->clazz->_fh_get_os_handle(f);
     const HANDLE handle = reinterpret_cast<const HANDLE>(intptr_handle);
     return handle;
@@ -598,8 +606,8 @@ static void _socket_set_errno( const DWORD err ) {
     case WSAEHOSTUNREACH: errno = EHOSTUNREACH; break;
     default:
         errno = EINVAL;
-        D( "_socket_set_errno: mapping Windows error code %lu to errno %d",
-           err, errno );
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "_socket_set_errno: mapping Windows error code %lu to errno %d", err, errno);
     }
 }
 
@@ -612,7 +620,7 @@ extern int adb_poll(adb_pollfd* fds, size_t nfds, int timeout) {
     for (size_t i = 0; i < nfds; ++i) {
         FH fh = _fh_from_int(fds[i].fd, __func__);
         if (!fh || !fh->used || fh->clazz != &_fh_socket_class) {
-            D("adb_poll received bad FD %d", fds[i].fd);
+            DLOG(SYSDEPS) << android::base::StringPrintf("adb_poll received bad FD %d", fds[i].fd);
             fds[i].revents = POLLNVAL;
             ++skipped;
         } else {
@@ -666,7 +674,8 @@ static int _fh_socket_close(FH f) {
         if (closesocket(f->fh_socket) == SOCKET_ERROR) {
             // Don't set errno here, since adb_close will ignore it.
             const DWORD err = WSAGetLastError();
-            D("closesocket failed: %s", android::base::SystemErrorCodeToString(err).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "closesocket failed: %s", android::base::SystemErrorCodeToString(err).c_str());
         }
         f->fh_socket = INVALID_SOCKET;
     }
@@ -685,8 +694,9 @@ static int _fh_socket_read(FH f, void* buf, int len) {
         // WSAEWOULDBLOCK is normal with a non-blocking socket, so don't trace
         // that to reduce spam and confusion.
         if (err != WSAEWOULDBLOCK) {
-            D("recv fd %d failed: %s", _fh_to_int(f),
-              android::base::SystemErrorCodeToString(err).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "recv fd %d failed: %s", _fh_to_int(f),
+                    android::base::SystemErrorCodeToString(err).c_str());
         }
         _socket_set_errno(err);
         result = -1;
@@ -701,8 +711,9 @@ static int _fh_socket_write(FH f, const void* buf, int len) {
         // WSAEWOULDBLOCK is normal with a non-blocking socket, so don't trace
         // that to reduce spam and confusion.
         if (err != WSAEWOULDBLOCK) {
-            D("send fd %d failed: %s", _fh_to_int(f),
-              android::base::SystemErrorCodeToString(err).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "send fd %d failed: %s", _fh_to_int(f),
+                    android::base::SystemErrorCodeToString(err).c_str());
         }
         _socket_set_errno(err);
         result = -1;
@@ -737,8 +748,9 @@ static int _fh_socket_writev(FH f, const adb_iovec* iov, int iovcnt) {
         // WSAEWOULDBLOCK is normal with a non-blocking socket, so don't trace
         // that to reduce spam and confusion.
         if (err != WSAEWOULDBLOCK) {
-            D("send fd %d failed: %s", _fh_to_int(f),
-              android::base::SystemErrorCodeToString(err).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "send fd %d failed: %s", _fh_to_int(f),
+                    android::base::SystemErrorCodeToString(err).c_str());
         }
         _socket_set_errno(err);
         return -1;
@@ -815,7 +827,7 @@ int adb_socket(int domain, int type, int protocol) {
         const DWORD err = WSAGetLastError();
         const auto error = android::base::StringPrintf(
                 "cannot create socket: %s", android::base::SystemErrorCodeToString(err).c_str());
-        D("%s", error.c_str());
+        DLOG(SYSDEPS) << error;
         _socket_set_errno(err);
         return -1;
     }
@@ -830,7 +842,7 @@ int adb_bind(borrowed_fd fd, const sockaddr* addr, socklen_t addrlen) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("adb_bind: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_bind: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
@@ -879,7 +891,7 @@ ssize_t adb_sendmsg(borrowed_fd fd, const struct adb_msghdr* msg, int flags) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("adb_sendmsg: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_sendmsg: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
@@ -907,7 +919,8 @@ static LPFN_WSARECVMSG GetWSARecvMsgFunc(borrowed_fd fd) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("%s(%d) failed: invalid fd", __func__, fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("%s(%d) failed: invalid fd", __func__,
+                                                     fd.get());
         errno = EBADF;
         return nullptr;
     }
@@ -919,8 +932,9 @@ static LPFN_WSARECVMSG GetWSARecvMsgFunc(borrowed_fd fd) {
     if (WSAIoctl(fh->fh_socket, SIO_GET_EXTENSION_FUNCTION_POINTER, &guid, sizeof(guid), &func,
                  sizeof(func), &bytes_returned, nullptr, nullptr) != 0) {
         const DWORD err = WSAGetLastError();
-        D("%s(%d) failed: %s", __func__, fd.get(),
-          android::base::SystemErrorCodeToString(err).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "%s(%d) failed: %s", __func__, fd.get(),
+                android::base::SystemErrorCodeToString(err).c_str());
         _socket_set_errno(err);
         return nullptr;
     }
@@ -932,7 +946,7 @@ ssize_t adb_recvmsg(borrowed_fd fd, struct adb_msghdr* msg, int flags) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("adb_recvmsg: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_recvmsg: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
@@ -1016,7 +1030,7 @@ int network_loopback_client(int port, int type, std::string* error) {
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1028,8 +1042,9 @@ int network_loopback_client(int port, int type, std::string* error) {
         *error = android::base::StringPrintf("cannot connect to %s:%u: %s",
                                              inet_ntoa(addr.sin_addr), ntohs(addr.sin_port),
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("could not connect to %s:%d: %s", type != SOCK_STREAM ? "udp" : "tcp", port,
-          error->c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf("could not connect to %s:%d: %s",
+                                                     type != SOCK_STREAM ? "udp" : "tcp", port,
+                                                     error->c_str());
         _socket_set_errno(err);
         return -1;
     }
@@ -1037,7 +1052,8 @@ int network_loopback_client(int port, int type, std::string* error) {
     const int fd = _fh_to_int(f.get());
     snprintf(f->name, sizeof(f->name), "%d(lo-client:%s%d)", fd, type != SOCK_STREAM ? "udp:" : "",
              port);
-    D("port %d type %s => fd %d", port, type != SOCK_STREAM ? "udp" : "tcp", fd);
+    DLOG(SYSDEPS) << android::base::StringPrintf("port %d type %s => fd %d", port,
+                                                 type != SOCK_STREAM ? "udp" : "tcp", fd);
     f.release();
     return fd;
 }
@@ -1066,7 +1082,7 @@ static int _network_server(int port, int type, u_long interface_address, std::st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1080,7 +1096,7 @@ static int _network_server(int port, int type, u_long interface_address, std::st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot set socket option SO_EXCLUSIVEADDRUSE: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1091,7 +1107,9 @@ static int _network_server(int port, int type, u_long interface_address, std::st
         *error = android::base::StringPrintf("cannot bind to %s:%u: %s", inet_ntoa(addr.sin_addr),
                                              ntohs(addr.sin_port),
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("could not bind to %s:%d: %s", type != SOCK_STREAM ? "udp" : "tcp", port, error->c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf("could not bind to %s:%d: %s",
+                                                     type != SOCK_STREAM ? "udp" : "tcp", port,
+                                                     error->c_str());
         _socket_set_errno(err);
         return -1;
     }
@@ -1100,8 +1118,9 @@ static int _network_server(int port, int type, u_long interface_address, std::st
             const DWORD err = WSAGetLastError();
             *error = android::base::StringPrintf(
                 "cannot listen on socket: %s", android::base::SystemErrorCodeToString(err).c_str());
-            D("could not listen on %s:%d: %s", type != SOCK_STREAM ? "udp" : "tcp", port,
-              error->c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf("could not listen on %s:%d: %s",
+                                                         type != SOCK_STREAM ? "udp" : "tcp", port,
+                                                         error->c_str());
             _socket_set_errno(err);
             return -1;
         }
@@ -1110,7 +1129,8 @@ static int _network_server(int port, int type, u_long interface_address, std::st
     snprintf(f->name, sizeof(f->name), "%d(%s-server:%s%d)", fd,
              interface_address == INADDR_LOOPBACK ? "lo" : "any", type != SOCK_STREAM ? "udp:" : "",
              port);
-    D("port %d type %s => fd %d", port, type != SOCK_STREAM ? "udp" : "tcp", fd);
+    DLOG(SYSDEPS) << android::base::StringPrintf("port %d type %s => fd %d", port,
+                                                 type != SOCK_STREAM ? "udp" : "tcp", fd);
     f.release();
     return fd;
 }
@@ -1155,7 +1175,7 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
                                              host.c_str(), port_str,
                                              android::base::SystemErrorCodeToString(err).c_str());
 
-        D("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1170,7 +1190,7 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot create socket: %s",
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("%s", error->c_str());
+        DLOG(SYSDEPS) << *error;
         _socket_set_errno(err);
         return -1;
     }
@@ -1183,8 +1203,9 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
         const DWORD err = WSAGetLastError();
         *error = android::base::StringPrintf("cannot connect to %s:%s: %s", host.c_str(), port_str,
                                              android::base::SystemErrorCodeToString(err).c_str());
-        D("could not connect to %s:%s:%s: %s", type != SOCK_STREAM ? "udp" : "tcp", host.c_str(),
-          port_str, error->c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf("could not connect to %s:%s:%s: %s",
+                                                     type != SOCK_STREAM ? "udp" : "tcp",
+                                                     host.c_str(), port_str, error->c_str());
         _socket_set_errno(err);
         return -1;
     }
@@ -1192,8 +1213,8 @@ int network_connect(const std::string& host, int port, int type, int timeout, st
     const int fd = _fh_to_int(f.get());
     snprintf(f->name, sizeof(f->name), "%d(net-client:%s%d)", fd, type != SOCK_STREAM ? "udp:" : "",
              port);
-    D("host '%s' port %d type %s => fd %d", host.c_str(), port, type != SOCK_STREAM ? "udp" : "tcp",
-      fd);
+    DLOG(SYSDEPS) << android::base::StringPrintf("host '%s' port %d type %s => fd %d", host.c_str(),
+                                                 port, type != SOCK_STREAM ? "udp" : "tcp", fd);
     f.release();
     return fd;
 }
@@ -1202,7 +1223,7 @@ std::optional<ssize_t> network_peek(borrowed_fd fd) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("network_peek: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("network_peek: invalid fd %d", fd.get());
         errno = EBADF;
         return std::nullopt;
     }
@@ -1229,7 +1250,8 @@ int adb_socket_accept(borrowed_fd serverfd, struct sockaddr* addr, socklen_t* ad
     FH serverfh = _fh_from_int(serverfd, __func__);
 
     if (!serverfh || serverfh->clazz != &_fh_socket_class) {
-        D("adb_socket_accept: invalid fd %d", serverfd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_socket_accept: invalid fd %d",
+                                                     serverfd.get());
         errno = EBADF;
         return -1;
     }
@@ -1252,7 +1274,8 @@ int adb_socket_accept(borrowed_fd serverfd, struct sockaddr* addr, socklen_t* ad
 
     const int fd = _fh_to_int(fh.get());
     snprintf(fh->name, sizeof(fh->name), "%d(accept:%s)", fd, serverfh->name);
-    D("adb_socket_accept on fd %d returns fd %d", serverfd.get(), fd);
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_socket_accept on fd %d returns fd %d",
+                                                 serverfd.get(), fd);
     fh.release();
     return fd;
 }
@@ -1261,7 +1284,7 @@ int adb_setsockopt(borrowed_fd fd, int level, int optname, const void* optval, s
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("adb_setsockopt: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_setsockopt: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
@@ -1274,8 +1297,9 @@ int adb_setsockopt(borrowed_fd fd, int level, int optname, const void* optval, s
         setsockopt(fh->fh_socket, level, optname, reinterpret_cast<const char*>(optval), optlen);
     if (result == SOCKET_ERROR) {
         const DWORD err = WSAGetLastError();
-        D("adb_setsockopt: setsockopt on fd %d level %d optname %d failed: %s\n", fd.get(), level,
-          optname, android::base::SystemErrorCodeToString(err).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_setsockopt: setsockopt on fd %d level %d optname %d failed: %s", fd.get(),
+                level, optname, android::base::SystemErrorCodeToString(err).c_str());
         _socket_set_errno(err);
         result = -1;
     }
@@ -1286,7 +1310,7 @@ int adb_getsockname(borrowed_fd fd, struct sockaddr* sockaddr, socklen_t* optlen
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("adb_getsockname: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_getsockname: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
@@ -1294,8 +1318,9 @@ int adb_getsockname(borrowed_fd fd, struct sockaddr* sockaddr, socklen_t* optlen
     int result = getsockname(fh->fh_socket, sockaddr, optlen);
     if (result == SOCKET_ERROR) {
         const DWORD err = WSAGetLastError();
-        D("adb_getsockname: setsockopt on fd %d failed: %s\n", fd.get(),
-          android::base::SystemErrorCodeToString(err).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_getsockname: setsockopt on fd %d failed: %s", fd.get(),
+                android::base::SystemErrorCodeToString(err).c_str());
         _socket_set_errno(err);
         result = -1;
     }
@@ -1307,12 +1332,15 @@ int adb_socket_get_local_port(borrowed_fd fd) {
     socklen_t addr_len = sizeof(addr_storage);
 
     if (adb_getsockname(fd, reinterpret_cast<sockaddr*>(&addr_storage), &addr_len) < 0) {
-        D("adb_socket_get_local_port: adb_getsockname failed: %s", strerror(errno));
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_socket_get_local_port: adb_getsockname failed: %s", strerror(errno));
         return -1;
     }
 
     if (!(addr_storage.ss_family == AF_INET || addr_storage.ss_family == AF_INET6)) {
-        D("adb_socket_get_local_port: unknown address family received: %d", addr_storage.ss_family);
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_socket_get_local_port: unknown address family received: %d",
+                addr_storage.ss_family);
         errno = ECONNABORTED;
         return -1;
     }
@@ -1324,16 +1352,17 @@ int adb_shutdown(borrowed_fd fd, int direction) {
     FH f = _fh_from_int(fd, __func__);
 
     if (!f || f->clazz != &_fh_socket_class) {
-        D("adb_shutdown: invalid fd %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_shutdown: invalid fd %d", fd.get());
         errno = EBADF;
         return -1;
     }
 
-    D("adb_shutdown: %s", f->name);
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_shutdown: %s", f->name);
     if (shutdown(f->fh_socket, direction) == SOCKET_ERROR) {
         const DWORD err = WSAGetLastError();
-        D("socket shutdown fd %d failed: %s", fd.get(),
-          android::base::SystemErrorCodeToString(err).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "socket shutdown fd %d failed: %s", fd.get(),
+                android::base::SystemErrorCodeToString(err).c_str());
         _socket_set_errno(err);
         return -1;
     }
@@ -1350,26 +1379,30 @@ int adb_socketpair(int sv[2]) {
 
     server = network_loopback_server(0, SOCK_STREAM, &error, true);
     if (server < 0) {
-        D("adb_socketpair: failed to create server: %s", error.c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_socketpair: failed to create server: %s",
+                                                     error.c_str());
         goto fail;
     }
 
     local_port = adb_socket_get_local_port(server);
     if (local_port < 0) {
-        D("adb_socketpair: failed to get server port number: %s", error.c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "adb_socketpair: failed to get server port number: %s", error.c_str());
         goto fail;
     }
-    D("adb_socketpair: bound on port %d", local_port);
+    DLOG(SYSDEPS) << android::base::StringPrintf("adb_socketpair: bound on port %d", local_port);
 
     client = network_loopback_client(local_port, SOCK_STREAM, &error);
     if (client < 0) {
-        D("adb_socketpair: failed to connect client: %s", error.c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_socketpair: failed to connect client: %s",
+                                                     error.c_str());
         goto fail;
     }
 
     accepted = adb_socket_accept(server, nullptr, nullptr);
     if (accepted < 0) {
-        D("adb_socketpair: failed to accept: %s", strerror(errno));
+        DLOG(SYSDEPS) << android::base::StringPrintf("adb_socketpair: failed to accept: %s",
+                                                     strerror(errno));
         goto fail;
     }
     adb_close(server);
@@ -1395,7 +1428,8 @@ bool set_file_block_mode(borrowed_fd fd, bool block) {
 
     if (!fh || !fh->used) {
         errno = EBADF;
-        D("Setting nonblocking on bad file descriptor %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "Setting nonblocking on bad file descriptor %d", fd.get());
         return false;
     }
 
@@ -1404,13 +1438,15 @@ bool set_file_block_mode(borrowed_fd fd, bool block) {
         if (ioctlsocket(fh->u.socket, FIONBIO, &x) != 0) {
             int error = WSAGetLastError();
             _socket_set_errno(error);
-            D("Setting %d nonblocking failed (%d)", fd.get(), error);
+            DLOG(SYSDEPS) << android::base::StringPrintf("Setting %d nonblocking failed (%d)",
+                                                         fd.get(), error);
             return false;
         }
         return true;
     } else {
         errno = ENOTSOCK;
-        D("Setting nonblocking on non-socket %d", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("Setting nonblocking on non-socket %d",
+                                                     fd.get());
         return false;
     }
 }
@@ -1419,7 +1455,8 @@ bool set_tcp_keepalive(borrowed_fd fd, int interval_sec) {
     FH fh = _fh_from_int(fd, __func__);
 
     if (!fh || fh->clazz != &_fh_socket_class) {
-        D("set_tcp_keepalive(%d) failed: invalid fd", fd.get());
+        DLOG(SYSDEPS) << android::base::StringPrintf("set_tcp_keepalive(%d) failed: invalid fd",
+                                                     fd.get());
         errno = EBADF;
         return false;
     }
@@ -1433,8 +1470,9 @@ bool set_tcp_keepalive(borrowed_fd fd, int interval_sec) {
     if (WSAIoctl(fh->fh_socket, SIO_KEEPALIVE_VALS, &keepalive, sizeof(keepalive), nullptr, 0,
                  &bytes_returned, nullptr, nullptr) != 0) {
         const DWORD err = WSAGetLastError();
-        D("set_tcp_keepalive(%d) failed: %s", fd.get(),
-          android::base::SystemErrorCodeToString(err).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "set_tcp_keepalive(%d) failed: %s", fd.get(),
+                android::base::SystemErrorCodeToString(err).c_str());
         _socket_set_errno(err);
         return false;
     }
@@ -1527,8 +1565,9 @@ static bool _get_key_event_record(const HANDLE console, INPUT_RECORD* const inpu
         DWORD read_count = 0;
         memset(input_record, 0, sizeof(*input_record));
         if (!ReadConsoleInputA(console, input_record, 1, &read_count)) {
-            D("_get_key_event_record: ReadConsoleInputA() failed: %s\n",
-              android::base::SystemErrorCodeToString(GetLastError()).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "_get_key_event_record: ReadConsoleInputA() failed: %s",
+                    android::base::SystemErrorCodeToString(GetLastError()).c_str());
             errno = EIO;
             return false;
         }
@@ -2261,8 +2300,9 @@ static int _console_read(const HANDLE console, void* buf, size_t len) {
             //
             // Consume the input and 'continue' to cause us to get a new key
             // event.
-            D("_console_read: unknown virtual key code: %d, enhanced: %s",
-                vk, _is_enhanced_key(control_key_state) ? "true" : "false");
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "_console_read: unknown virtual key code: %d, enhanced: %s", vk,
+                    _is_enhanced_key(control_key_state) ? "true" : "false");
             continue;
         }
 
@@ -2298,8 +2338,9 @@ void stdin_raw_init() {
 
     if (!SetConsoleMode(in, new_console_mode)) {
         // This really should not fail.
-        D("stdin_raw_init: SetConsoleMode() failed: %s",
-          android::base::SystemErrorCodeToString(GetLastError()).c_str());
+        DLOG(SYSDEPS) << android::base::StringPrintf(
+                "stdin_raw_init: SetConsoleMode() failed: %s",
+                android::base::SystemErrorCodeToString(GetLastError()).c_str());
     }
 
     // Once this is set, it means that stdin has been configured for
@@ -2318,8 +2359,9 @@ void stdin_raw_restore() {
 
         if (!SetConsoleMode(in, _old_console_mode)) {
             // This really should not fail.
-            D("stdin_raw_restore: SetConsoleMode() failed: %s",
-              android::base::SystemErrorCodeToString(GetLastError()).c_str());
+            DLOG(SYSDEPS) << android::base::StringPrintf(
+                    "stdin_raw_restore: SetConsoleMode() failed: %s",
+                    android::base::SystemErrorCodeToString(GetLastError()).c_str());
         }
     }
 }
@@ -2942,8 +2984,8 @@ static void _init_env() {
 
     // Read name/value pairs from UTF-16 _wenviron and write new name/value
     // pairs to UTF-8 g_environ_utf8. Note that it probably does not make sense
-    // to use the D() macro here because that tracing only works if the
-    // ADB_TRACE environment variable is setup, but that env var can't be read
+    // to use the DLOG(SYSDEPS) <<  macro here because that tracing
+    // only works if the ADB_TRACE environment variable is setup, but that env var can't be read
     // until this code completes.
     for (wchar_t** env = _wenviron; *env != nullptr; ++env) {
         wchar_t* const equal = wcschr(*env, L'=');

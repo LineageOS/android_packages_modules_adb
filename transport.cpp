@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG TRANSPORT
-
 #include "sysdeps.h"
 
 #include "transport.h"
@@ -40,7 +38,6 @@
 #include <adb/crypto/x509_generator.h>
 #include <adb/tls/tls_connection.h>
 #include <android-base/logging.h>
-#include <android-base/no_destructor.h>
 #include <android-base/parsenetaddress.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
@@ -97,8 +94,7 @@ const char* const kFeatureSendRecv2LZ4 = "sendrecv_v2_lz4";
 const char* const kFeatureSendRecv2Zstd = "sendrecv_v2_zstd";
 const char* const kFeatureSendRecv2DryRunSend = "sendrecv_v2_dry_run_send";
 const char* const kFeatureDelayedAck = "delayed_ack";
-// TODO(joshuaduong): Bump to v2 when openscreen discovery is enabled by default
-const char* const kFeatureOpenscreenMdns = "openscreen_mdns";
+
 const char* const kFeatureDeviceTrackerProtoFormat = "devicetracker_proto_format";
 const char* const kFeatureDevRaw = "devraw";
 const char* const kFeatureAppInfo = "app_info";  // Add information to track-app (package name, ...)
@@ -223,7 +219,9 @@ void ReconnectHandler::Run() {
             // disconnect request.
             for (auto it = reconnect_queue_.begin(); it != reconnect_queue_.end();) {
                 if (it->transport->kicked()) {
-                    D("transport %s was kicked. giving up on it.", it->transport->serial.c_str());
+                    DLOG(TRANSPORT) << android::base::StringPrintf(
+                            "transport %s was kicked. giving up on it.",
+                            it->transport->name.c_str());
                     remove_transport(it->transport);
                     it = reconnect_queue_.erase(it);
                 } else {
@@ -243,14 +241,17 @@ void ReconnectHandler::Run() {
             attempt = *reconnect_queue_.begin();
             reconnect_queue_.erase(reconnect_queue_.begin());
         }
-        D("attempting to reconnect %s", attempt.transport->serial.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf("attempting to reconnect %s",
+                                                       attempt.transport->name.c_str());
 
         switch (attempt.transport->Reconnect()) {
             case ReconnectResult::Retry: {
-                D("attempting to reconnect %s failed.", attempt.transport->serial.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf("attempting to reconnect %s failed.",
+                                                               attempt.transport->name.c_str());
                 if (attempt.attempts_left == 0) {
-                    D("transport %s exceeded the number of retry attempts. giving up on it.",
-                      attempt.transport->serial.c_str());
+                    DLOG(TRANSPORT) << android::base::StringPrintf(
+                            "transport %s exceeded the number of retry attempts. giving up on it.",
+                            attempt.transport->name.c_str());
                     remove_transport(attempt.transport);
                     continue;
                 }
@@ -264,12 +265,14 @@ void ReconnectHandler::Run() {
             }
 
             case ReconnectResult::Success:
-                D("reconnection to %s succeeded.", attempt.transport->serial.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf("reconnection to %s succeeded.",
+                                                               attempt.transport->name.c_str());
                 register_transport(attempt.transport);
                 continue;
 
             case ReconnectResult::Abort:
-                D("cancelling reconnection attempt to %s.", attempt.transport->serial.c_str());
+                DLOG(TRANSPORT) << android::base::StringPrintf(
+                        "cancelling reconnection attempt to %s.", attempt.transport->name.c_str());
                 remove_transport(attempt.transport);
                 continue;
         }
@@ -300,7 +303,7 @@ BlockingConnectionAdapter::BlockingConnectionAdapter(std::unique_ptr<BlockingCon
     : underlying_(std::move(connection)) {}
 
 BlockingConnectionAdapter::~BlockingConnectionAdapter() {
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): destructing";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): destructing";
     Stop();
 }
 
@@ -313,7 +316,7 @@ bool BlockingConnectionAdapter::Start() {
     StartReadThread();
 
     write_thread_ = std::thread([this]() {
-        VLOG(ADB) << Serial() << ": write thread spawning";
+        DLOG(ADB) << Serial() << ": write thread spawning";
         while (true) {
             std::unique_lock<std::mutex> lock(mutex_);
             ScopedLockAssertion assume_locked(mutex_);
@@ -342,11 +345,11 @@ bool BlockingConnectionAdapter::Start() {
 
 void BlockingConnectionAdapter::StartReadThread() {
     read_thread_ = std::thread([this]() {
-        VLOG(ADB) << Serial() << ": read thread spawning";
+        DLOG(ADB) << Serial() << ": read thread spawning";
         while (true) {
             auto packet = std::make_unique<apacket>();
             if (!underlying_->Read(packet.get())) {
-                VLOG(ADB) << Serial() << ": read failed";
+                DLOG(ADB) << Serial() << ": read failed";
                 break;
             }
 
@@ -361,7 +364,7 @@ void BlockingConnectionAdapter::StartReadThread() {
             // handshake. So this read thread must stop and resume after the
             // handshake completes otherwise this will interfere in the process.
             if (got_stls_cmd) {
-                VLOG(ADB) << Serial() << ": Received STLS packet. Stopping read thread.";
+                DLOG(ADB) << Serial() << ": Received STLS packet. Stopping read thread.";
                 return;
             }
         }
@@ -383,17 +386,17 @@ void BlockingConnectionAdapter::Reset() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
             return;
         }
 
         if (stopped_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
             return;
         }
     }
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): resetting";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): resetting";
     this->underlying_->Reset();
     Stop();
 }
@@ -402,19 +405,19 @@ void BlockingConnectionAdapter::Stop() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): not started";
             return;
         }
 
         if (stopped_) {
-            VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
+            DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): already stopped";
             return;
         }
 
         stopped_ = true;
     }
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopping";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopping";
 
     this->underlying_->Close();
     this->cv_.notify_one();
@@ -432,7 +435,7 @@ void BlockingConnectionAdapter::Stop() {
     read_thread.join();
     write_thread.join();
 
-    VLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopped";
+    DLOG(ADB) << "BlockingConnectionAdapter(" << Serial() << "): stopped";
     std::call_once(this->error_flag_, [this]() { transport_->HandleError("requested stop"); });
 }
 
@@ -476,19 +479,20 @@ bool FdConnection::DispatchWrite(void* buf, size_t len) {
 
 bool FdConnection::Read(apacket* packet) {
     if (!DispatchRead(&packet->msg, sizeof(amessage))) {
-        D("remote local: read terminated (message)");
+        DLOG(TRANSPORT) << "remote local: read terminated (message)";
         return false;
     }
 
     if (packet->msg.data_length > MAX_PAYLOAD) {
-        D("remote local: read overflow (data length = %" PRIu32 ")", packet->msg.data_length);
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "remote local: read overflow (data length = %" PRIu32 ")", packet->msg.data_length);
         return false;
     }
 
     packet->payload.resize(packet->msg.data_length);
 
     if (!DispatchRead(&packet->payload[0], packet->payload.size())) {
-        D("remote local: terminated (data)");
+        DLOG(TRANSPORT) << "remote local: terminated (data)";
         return false;
     }
 
@@ -497,13 +501,13 @@ bool FdConnection::Read(apacket* packet) {
 
 bool FdConnection::Write(apacket* packet) {
     if (!DispatchWrite(&packet->msg, sizeof(packet->msg))) {
-        D("remote local: write terminated");
+        DLOG(TRANSPORT) << "remote local: write terminated";
         return false;
     }
 
     if (packet->msg.data_length) {
         if (!DispatchWrite(&packet->payload[0], packet->msg.data_length)) {
-            D("remote local: write terminated");
+            DLOG(TRANSPORT) << "remote local: write terminated";
             return false;
         }
     }
@@ -511,7 +515,11 @@ bool FdConnection::Write(apacket* packet) {
     return true;
 }
 
-bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+#if ADB_HOST
+bool FdConnection::DoTlsHandshake(RSA* key, std::string*) {
+    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
+    CHECK_NOT_LOOPER_THREAD();
+
     bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
     if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
         LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
@@ -522,13 +530,9 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
     auto evp_str = Key::ToPEMString(evp_pkey.get());
 
     int osh = cast_handle_to_int(adb_get_os_handle(fd_));
-#if ADB_HOST
     tls_ = TlsConnection::Create(TlsConnection::Role::Client, x509_str, evp_str, osh);
-#else
-    tls_ = TlsConnection::Create(TlsConnection::Role::Server, x509_str, evp_str, osh);
-#endif
     CHECK(tls_);
-#if ADB_HOST
+
     // TLS 1.3 gives the client no message if the server rejected the
     // certificate. This will enable a check in the tls connection to check
     // whether the client certificate got rejected. Note that this assumes
@@ -539,14 +543,6 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
     tls_->SetCertificateCallback(adb_tls_set_certificate);
     // Allow any server certificate
     tls_->SetCertVerifyCallback([](X509_STORE_CTX*) { return 1; });
-#else
-    // Add callback to check certificate against a list of known public keys
-    tls_->SetCertVerifyCallback(
-            [auth_key](X509_STORE_CTX* ctx) { return adbd_tls_verify_cert(ctx, auth_key); });
-    // Add the list of allowed client CA issuers
-    auto ca_list = adbd_tls_client_ca_list();
-    tls_->SetClientCAList(ca_list.get());
-#endif
 
     auto err = tls_->DoHandshake();
     if (err == TlsError::Success) {
@@ -556,6 +552,59 @@ bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
     tls_.reset();
     return false;
 }
+#else
+bool FdConnection::DoTlsHandshake(RSA* key, std::string* auth_key) {
+    // DoTlsHandshake can be a long operation, and should not block the fdevent thread.
+    CHECK_NOT_LOOPER_THREAD();
+
+    bssl::UniquePtr<EVP_PKEY> evp_pkey(EVP_PKEY_new());
+    if (!EVP_PKEY_set1_RSA(evp_pkey.get(), key)) {
+        LOG(ERROR) << "EVP_PKEY_set1_RSA failed";
+        return false;
+    }
+    auto x509 = GenerateX509Certificate(evp_pkey.get());
+    auto x509_str = X509ToPEMString(x509.get());
+    auto evp_str = Key::ToPEMString(evp_pkey.get());
+
+    int osh = cast_handle_to_int(adb_get_os_handle(fd_));
+    tls_ = TlsConnection::Create(TlsConnection::Role::Server, x509_str, evp_str, osh);
+    CHECK(tls_);
+
+    // Add callback to check certificate against a list of known public keys
+    tls_->SetCertVerifyCallback(
+            [auth_key](X509_STORE_CTX* ctx) { return adbd_tls_verify_cert(ctx, auth_key); });
+    // Add the list of allowed client CA issuers
+    auto ca_list = adbd_tls_client_ca_list();
+    tls_->SetClientCAList(ca_list.get());
+
+    // Set a timeout for the TLS handshake to prevent a malicious or slow client
+    // from blocking this thread indefinitely.
+    struct timeval timeout;
+    timeout.tv_sec = 3;
+    timeout.tv_usec = 0;
+    if (adb_setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0) {
+        PLOG(ERROR) << "failed to set TLS handshake read timeout";
+    }
+    if (adb_setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0) {
+        PLOG(ERROR) << "failed to set TLS handshake write timeout";
+    }
+
+    auto err = tls_->DoHandshake();
+
+    // Reset the timeout after the handshake is done.
+    timeout.tv_sec = 0;
+    timeout.tv_usec = 0;
+    adb_setsockopt(fd_, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    adb_setsockopt(fd_, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+
+    if (err == TlsError::Success) {
+        return true;
+    }
+
+    tls_.reset();
+    return false;
+}
+#endif
 
 void FdConnection::Close() {
     adb_shutdown(fd_.get());
@@ -563,7 +612,7 @@ void FdConnection::Close() {
 }
 
 void send_packet(apacket* p, atransport* t) {
-    VLOG(PACKETS) << std::format("packet --> {}{}{}{}", ((char*)(&(p->msg.command)))[0],
+    DLOG(PACKETS) << std::format("packet --> {}{}{}{}", ((char*)(&(p->msg.command)))[0],
                                  ((char*)(&(p->msg.command)))[1], ((char*)(&(p->msg.command)))[2],
                                  ((char*)(&(p->msg.command)))[3]);
 
@@ -575,14 +624,15 @@ void send_packet(apacket* p, atransport* t) {
         p->msg.data_check = calculate_apacket_checksum(p);
     }
 
-    VLOG(TRANSPORT) << dump_packet(t->serial.c_str(), "to remote", p);
+    DLOG(TRANSPORT) << dump_packet(t->name.c_str(), "to remote", p);
 
     if (t == nullptr) {
         LOG(FATAL) << "Transport is null";
     }
 
     if (t->Write(p) != 0) {
-        D("%s: failed to enqueue packet, closing transport", t->serial.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "%s: failed to enqueue packet, closing transport", t->name.c_str());
         t->Kick();
     }
 }
@@ -642,7 +692,7 @@ static void device_tracker_close(asocket* socket) {
     device_tracker* tracker = (device_tracker*)socket;
     asocket* peer = socket->peer;
 
-    D("device tracker %p removed", tracker);
+    DLOG(TRANSPORT) << android::base::StringPrintf("device tracker %p removed", tracker);
     if (peer) {
         peer->peer = nullptr;
         peer->close(peer);
@@ -684,7 +734,7 @@ asocket* create_device_tracker(TrackerOutputType output_type) {
     device_tracker* tracker = new device_tracker();
     if (tracker == nullptr) LOG(FATAL) << "cannot allocate device tracker";
 
-    D("device tracker %p created", tracker);
+    DLOG(TRANSPORT) << android::base::StringPrintf("device tracker %p created", tracker);
 
     tracker->socket.enqueue = device_tracker_enqueue;
     tracker->socket.ready = device_tracker_ready;
@@ -737,7 +787,7 @@ void update_transports() {
 #endif  // ADB_HOST
 
 static void fdevent_unregister_transport(atransport* t) {
-    VLOG(TRANSPORT) << "unregistering transport: " << t->serial;
+    DLOG(TRANSPORT) << "unregistering transport: " << t->name;
 
     {
         std::lock_guard<std::recursive_mutex> lock(transport_lock);
@@ -753,8 +803,7 @@ static void fdevent_unregister_transport(atransport* t) {
 
 static void fdevent_register_transport(atransport* t) {
     auto state = to_string(t->GetConnectionState());
-    VLOG(TRANSPORT) << "registering: " << t->serial.c_str() << " state=" << state
-                    << " type=" << t->type;
+    DLOG(TRANSPORT) << "registering: " << t->name << " state=" << state << " type=" << t->type;
 
     /* don't create transport threads for inaccessible devices */
     if (t->GetConnectionState() != kCsNoPerm) {
@@ -763,22 +812,22 @@ static void fdevent_register_transport(atransport* t) {
 #if ADB_HOST
         if (t->type == kTransportUsb &&
             attached_devices.ShouldStartDetached(*t->connection().get())) {
-            VLOG(TRANSPORT) << "Force-detaching transport:" << t->serial;
+            DLOG(TRANSPORT) << "Force-detaching transport:" << t->name;
             t->SetConnectionState(kCsDetached);
         }
 
-        VLOG(TRANSPORT) << "transport:" << t->serial << "(" << state << ")";
+        DLOG(TRANSPORT) << "transport:" << t->name << "(" << state << ")";
         if (t->GetConnectionState() != kCsDetached) {
-            VLOG(TRANSPORT) << "Starting transport:" << t->serial;
+            DLOG(TRANSPORT) << "Starting transport:" << t->name;
             if (t->connection()->Start()) {
                 send_connect(t);
             } else {
-                VLOG(TRANSPORT) << "transport:" << t->serial << " failed to start.";
+                DLOG(TRANSPORT) << "transport:" << t->name << " failed to start.";
                 return;
             }
         }
 #else
-        VLOG(TRANSPORT) << "Starting transport:" << t->serial;
+        DLOG(TRANSPORT) << "Starting transport:" << t->name;
         t->connection()->Start();
 #endif
     }
@@ -845,11 +894,12 @@ static void transport_destroy(atransport* t) {
     CHECK(t != nullptr);
 
     std::lock_guard<std::recursive_mutex> lock(transport_lock);
-    VLOG(TRANSPORT) << "destroying transport " << t->serial_name();
+    DLOG(TRANSPORT) << "destroying transport " << t->serial_name();
     t->connection()->Stop();
 #if ADB_HOST
     if (t->IsTcpDevice() && !t->kicked()) {
-        D("transport: %s destroy (attempting reconnection)", t->serial.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf(
+                "transport: %s destroy (attempting reconnection)", t->name.c_str());
 
         // We need to clear the transport's keys, so that on the next connection, it tries
         // again from the beginning.
@@ -859,7 +909,8 @@ static void transport_destroy(atransport* t) {
     }
 #endif
 
-    D("transport: %s destroy (kicking and closing)", t->serial.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("transport: %s destroy (kicking and closing)",
+                                                   t->name.c_str());
     remove_transport(t);
 }
 
@@ -915,16 +966,16 @@ bool transport_server_owns_device(std::string_view dev_path, std::string_view se
            dev_path.compare(__transport_server_one_device) == 0;
 }
 
-atransport* acquire_one_transport(TransportType type, const char* serial, TransportId transport_id,
-                                  bool* is_ambiguous, std::string* error_out,
-                                  bool accept_any_state) {
+atransport* acquire_one_transport(TransportType type, const char* transport_name,
+                                  TransportId transport_id, bool* is_ambiguous,
+                                  std::string* error_out, bool accept_any_state) {
     atransport* result = nullptr;
 
     if (transport_id != 0) {
         *error_out = android::base::StringPrintf("no device with transport id '%" PRIu64 "'",
                                                  transport_id);
-    } else if (serial) {
-        *error_out = android::base::StringPrintf("device '%s' not found", serial);
+    } else if (transport_name) {
+        *error_out = android::base::StringPrintf("device '%s' not found", transport_name);
     } else if (type == kTransportLocal) {
         *error_out = "no emulators found";
     } else if (type == kTransportAny) {
@@ -945,10 +996,10 @@ atransport* acquire_one_transport(TransportType type, const char* serial, Transp
                 result = t;
                 break;
             }
-        } else if (serial) {
-            if (t->MatchesTarget(serial)) {
+        } else if (transport_name) {
+            if (t->MatchesTarget(transport_name)) {
                 if (result) {
-                    *error_out = "more than one device with serial "s + serial;
+                    *error_out = "more than one device with serial "s + transport_name;
                     if (is_ambiguous) *is_ambiguous = true;
                     result = nullptr;
                     break;
@@ -1043,7 +1094,7 @@ void ConnectionWaitable::SetConnectionEstablished(bool success) {
         if (connection_established_ready_) return;
         connection_established_ready_ = true;
         connection_established_ = success;
-        D("connection established with %d", success);
+        DLOG(TRANSPORT) << android::base::StringPrintf("connection established with %d", success);
     }
     cv_.notify_one();
 }
@@ -1062,14 +1113,14 @@ int atransport::Write(apacket* p) {
 
 void atransport::Reset() {
     if (!kicked_.exchange(true)) {
-        LOG(INFO) << "resetting transport " << this << " " << this->serial;
+        LOG(INFO) << "resetting transport " << this << " " << this->name;
         this->connection()->Reset();
     }
 }
 
 void atransport::Kick() {
     if (!kicked_.exchange(true)) {
-        LOG(INFO) << "kicking transport " << this << " " << this->serial;
+        LOG(INFO) << "kicking transport " << this << " " << this->name;
         this->connection()->Stop();
     }
 }
@@ -1086,7 +1137,7 @@ void atransport::SetConnectionState(ConnectionState state) {
 
 #if ADB_HOST
 bool atransport::Attach(std::string* error) {
-    D("%s: attach", serial.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("%s: attach", name.c_str());
     CHECK_LOOPER_THREAD();
 
     {
@@ -1098,7 +1149,7 @@ bool atransport::Attach(std::string* error) {
     }
 
     if (GetConnectionState() != ConnectionState::kCsDetached) {
-        *error = android::base::StringPrintf("transport %s is not detached", serial.c_str());
+        *error = android::base::StringPrintf("transport %s is not detached", name.c_str());
         return false;
     }
 
@@ -1116,7 +1167,7 @@ bool atransport::Attach(std::string* error) {
 }
 
 bool atransport::Detach(std::string* error) {
-    D("%s: detach", serial.c_str());
+    DLOG(TRANSPORT) << android::base::StringPrintf("%s: detach", name.c_str());
     CHECK_LOOPER_THREAD();
 
     {
@@ -1128,7 +1179,7 @@ bool atransport::Detach(std::string* error) {
     }
 
     if (GetConnectionState() == ConnectionState::kCsDetached) {
-        *error = android::base::StringPrintf("transport %s is already detached", serial.c_str());
+        *error = android::base::StringPrintf("transport %s is already detached", name.c_str());
         return false;
     }
 
@@ -1153,11 +1204,11 @@ void atransport::SetConnection(std::shared_ptr<Connection> connection) {
 
 bool atransport::HandleRead(std::unique_ptr<apacket> p) {
     if (!check_header(p.get(), this)) {
-        D("%s: remote read: bad header", serial.c_str());
+        DLOG(TRANSPORT) << android::base::StringPrintf("%s: remote read: bad header", name.c_str());
         return false;
     }
 
-    VLOG(TRANSPORT) << dump_packet(serial.c_str(), "from remote", p.get());
+    DLOG(TRANSPORT) << dump_packet(name.c_str(), "from remote", p.get());
     apacket* packet = p.release();
 
     // This needs to run on the looper thread since the associated fdevent
@@ -1201,7 +1252,7 @@ bool burst_mode_enabled() {
 #endif
 
 const FeatureSet& supported_features() {
-    static const android::base::NoDestructor<FeatureSet> features([]() {
+    [[clang::no_destroy]] static const FeatureSet features([]() {
         // Increment ADB_SERVER_VERSION when adding a feature that adbd needs
         // to know about. Otherwise, the client can be stuck running an old
         // version of the server even after upgrading their copy of adb.
@@ -1225,7 +1276,7 @@ const FeatureSet& supported_features() {
             kFeatureSendRecv2LZ4,
             kFeatureSendRecv2Zstd,
             kFeatureSendRecv2DryRunSend,
-            kFeatureOpenscreenMdns,
+
             kFeatureDeviceTrackerProtoFormat,
             kFeatureDevRaw,
             kFeatureAppInfo,
@@ -1244,7 +1295,7 @@ const FeatureSet& supported_features() {
         return result;
     }());
 
-    return *features;
+    return features;
 }
 
 std::string FeatureSetToString(const FeatureSet& features) {
@@ -1294,8 +1345,8 @@ void atransport::RunDisconnects() {
 
 #if ADB_HOST
 bool atransport::MatchesTarget(const std::string& target) const {
-    if (!serial.empty()) {
-        if (target == serial) {
+    if (!name.empty()) {
+        if (target == name) {
             return true;
         } else if (type == kTransportLocal) {
             // Local transports can match [tcp:|udp:]<hostname>[:port].
@@ -1310,8 +1361,7 @@ bool atransport::MatchesTarget(const std::string& target) const {
             // Parse our |serial| and the given |target| to check if the hostnames and ports match.
             std::string serial_host, error;
             int serial_port = -1;
-            if (android::base::ParseNetAddress(serial, &serial_host, &serial_port, nullptr,
-                                               &error)) {
+            if (android::base::ParseNetAddress(name, &serial_host, &serial_port, nullptr, &error)) {
                 // |target| may omit the port to default to ours.
                 std::string target_host;
                 int target_port = serial_port;
@@ -1381,7 +1431,7 @@ static std::string transportListToProto(const std::list<atransport*>& sorted_tra
     adb::proto::Devices devices;
     for (const auto& t : sorted_transport_list) {
         auto* device = devices.add_device();
-        device->set_serial(t->serial.c_str());
+        device->set_serial(t->name.c_str());
         device->set_connection_type(t->type == kTransportUsb ? adb::proto::ConnectionType::USB
                                                              : adb::proto::ConnectionType::SOCKET);
         device->set_state(adbStateFromProto(t->GetConnectionState()));
@@ -1415,7 +1465,7 @@ static void append_transport_info(std::string* result, const char* key, const st
 }
 
 static void append_transport(const atransport* t, std::string* result, bool long_listing) {
-    std::string serial = t->serial;
+    std::string serial = t->name;
     if (serial.empty()) {
         serial = "(no serial number)";
     }
@@ -1458,7 +1508,7 @@ std::string list_transports(TrackerOutputType outputType) {
         if (x->type != y->type) {
             return x->type < y->type;
         }
-        return x->serial < y->serial;
+        return x->name < y->name;
     });
 
     switch (outputType) {
@@ -1492,22 +1542,27 @@ void close_usb_devices(bool reset) {
 }
 #endif
 
-bool validate_transport_list(const std::list<atransport*>& list, const std::string& serial,
-                             atransport* t, int* error) {
+// Return true is the transport_name is not part of the transport list
+static bool validate_transport_list(const std::list<atransport*>& list,
+                                    const std::string& transport_name, atransport* t, int* error) {
     for (const auto& transport : list) {
-        if (serial == transport->serial) {
-            const std::string list_name(&list == &pending_list ? "pending" : "transport");
-            VLOG(TRANSPORT) << "socket transport " << transport->serial << " is already in the "
-                            << list_name << " list and fails to register";
-            delete t;
-            if (error) *error = EALREADY;
-            return false;
+        if (transport_name != transport->name) {
+            continue;
         }
+
+        const std::string list_name(&list == &pending_list ? "pending" : "transport");
+        DLOG(TRANSPORT) << "socket transport " << transport->name << " is already in the "
+                        << list_name << " list and fails to register";
+        delete t;
+        if (error) {
+            *error = EALREADY;
+        }
+        return false;
     }
     return true;
 }
 
-bool register_socket_transport(unique_fd s, std::string serial, int port, bool is_emulator,
+bool register_socket_transport(unique_fd s, std::string transport_name, int port, bool is_emulator,
                                atransport::ReconnectCallback reconnect, bool use_tls, int* error) {
 #if ADB_HOST
     // Below in this method, we block up to 10s on the waitable. This should never run on the
@@ -1517,21 +1572,26 @@ bool register_socket_transport(unique_fd s, std::string serial, int port, bool i
 
     atransport* t = new atransport(kTransportLocal, std::move(reconnect), kCsOffline);
     t->use_tls = use_tls;
-    t->serial = std::move(serial);
+    t->name = std::move(transport_name);
 
-    D("transport: %s init'ing for socket %d, on port %d", t->serial.c_str(), s.get(), port);
+    DLOG(TRANSPORT) << android::base::StringPrintf(
+            "transport: %s init'ing for socket %d, on port %d", t->name.c_str(), s.get(), port);
     if (init_socket_transport(t, std::move(s), port, is_emulator) < 0) {
         delete t;
         if (error) *error = errno;
         return false;
     }
 
+    // Before proceeding with this transport, make sure it is not already present in our established
+    // or pending list of transports. This is done to reject attempts to connect to a device we are
+    // already connected to (e.g.: An adb device with a tcp port 5555 should only be connected to
+    // once.
     std::unique_lock<std::recursive_mutex> lock(transport_lock);
-    if (!validate_transport_list(pending_list, t->serial, t, error)) {
+    if (!validate_transport_list(pending_list, t->name, t, error)) {
         return false;
     }
 
-    if (!validate_transport_list(transport_list, t->serial, t, error)) {
+    if (!validate_transport_list(transport_list, t->name, t, error)) {
         return false;
     }
 
@@ -1564,12 +1624,12 @@ bool register_socket_transport(unique_fd s, std::string serial, int port, bool i
 }
 
 #if ADB_HOST
-atransport* find_transport(const char* serial) {
+atransport* find_transport(const char* transport_name) {
     atransport* result = nullptr;
 
     std::lock_guard<std::recursive_mutex> lock(transport_lock);
     for (auto& t : transport_list) {
-        if (strcmp(serial, t->serial.c_str()) == 0) {
+        if (strcmp(transport_name, t->name.c_str()) == 0) {
             result = t;
             break;
         }
@@ -1593,11 +1653,11 @@ void kick_all_tcp_devices() {
 }
 
 #if ADB_HOST
-void register_libusb_transport(std::shared_ptr<Connection> connection, const char* serial,
+void register_libusb_transport(std::shared_ptr<Connection> connection, const char* transport_name,
                                const char* devpath, unsigned writeable) {
     atransport* t = new atransport(kTransportUsb, writeable ? kCsOffline : kCsNoPerm);
-    if (serial) {
-        t->serial = serial;
+    if (transport_name) {
+        t->name = transport_name;
     }
     if (devpath) {
         t->devpath = devpath;
@@ -1617,10 +1677,11 @@ void register_usb_transport(usb_handle* usb, const char* serial, const char* dev
                             unsigned writeable) {
     atransport* t = new atransport(kTransportUsb, writeable ? kCsOffline : kCsNoPerm);
 
-    D("transport: %p init'ing for usb_handle %p (sn='%s')", t, usb, serial ? serial : "");
+    DLOG(TRANSPORT) << android::base::StringPrintf(
+            "transport: %p init'ing for usb_handle %p (sn='%s')", t, usb, serial ? serial : "");
     init_usb_transport(t, usb);
     if (serial) {
-        t->serial = serial;
+        t->name = serial;
     }
 
     if (devpath) {
@@ -1704,13 +1765,13 @@ bool atransport::IsReverseConfigured(const std::string& local_addr) {
 
 bool check_header(apacket* p, atransport* t) {
     if (p->msg.magic != (p->msg.command ^ 0xffffffff)) {
-        VLOG(RWX) << "check_header(): invalid magic command = " << std::hex << p->msg.command
+        DLOG(RWX) << "check_header(): invalid magic command = " << std::hex << p->msg.command
                   << ", magic = " << p->msg.magic;
         return false;
     }
 
     if (p->msg.data_length > t->get_max_payload()) {
-        VLOG(RWX) << "check_header(): " << p->msg.data_length
+        DLOG(RWX) << "check_header(): " << p->msg.data_length
                   << " atransport::max_payload = " << t->get_max_payload();
         return false;
     }
@@ -1730,7 +1791,7 @@ std::shared_ptr<RSA> atransport::Key() {
 
 std::shared_ptr<RSA> atransport::NextKey() {
     if (keys_.empty()) {
-        VLOG(ADB) << "fetching keys for transport " << this->serial_name();
+        DLOG(ADB) << "fetching keys for transport " << this->serial_name();
         keys_ = adb_auth_get_private_keys();
 
         // We should have gotten at least one key: the one that's automatically generated.

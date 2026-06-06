@@ -13,7 +13,6 @@
 // limitations under the License.
 
 package {
-    default_team: "trendy_team_native_tools_libraries",
     default_applicable_licenses: ["packages_modules_adb_license"],
 }
 
@@ -46,7 +45,6 @@ cc_defaults {
         "-DADB_HOST=1", // overridden by adbd_defaults
         "-DANDROID_BASE_UNIQUE_FD_DISABLE_IMPLICIT_CONVERSION=1",
     ],
-    cpp_std: "experimental",
 
     use_version_lib: true,
     compile_multilib: "first",
@@ -63,6 +61,8 @@ cc_defaults {
             cflags: [
                 // Required, to use the new IPv6 Sockets options introduced by RFC 3542.
                 "-D__APPLE_USE_RFC_3542",
+                // Required for USBmakebmRequestType in usb_osx.cpp
+                "-Wno-enum-enum-conversion",
             ],
         },
 
@@ -96,6 +96,11 @@ cc_defaults {
                 "-liphlpapi",
                 "-luserenv",
                 "-lws2_32",
+                "-lcfgmgr32",
+                "-lole32",
+                "-lsetupapi",
+                "-luser32",
+                "-lwinusb",
             ],
         },
     },
@@ -136,12 +141,7 @@ cc_defaults {
     },
 }
 
-soong_config_module_type_import {
-    from: "system/apex/Android.bp",
-    module_types: ["library_linking_strategy_cc_defaults"],
-}
-
-library_linking_strategy_cc_defaults {
+cc_defaults {
     name: "libadbd_binary_dependencies",
     static_libs: [
         "libadb_crypto",
@@ -154,6 +154,7 @@ library_linking_strategy_cc_defaults {
         "libadbd_core",
         "libapp_processes_protos_lite",
         "libasyncio",
+        "libbase",
         "libbrotli",
         "libcrypto_utils",
         "libcutils_sockets",
@@ -169,21 +170,6 @@ library_linking_strategy_cc_defaults {
         "liblog",
         "libselinux",
     ],
-
-    soong_config_variables: {
-        library_linking_strategy: {
-            prefer_static: {
-                static_libs: [
-                    "libbase",
-                ],
-            },
-            conditions_default: {
-                shared_libs: [
-                    "libbase",
-                ],
-            },
-        },
-    },
 
     target: {
         android: {
@@ -247,6 +233,7 @@ libadb_linux_srcs = [
 libadb_test_srcs = [
     "adb_io_test.cpp",
     "adb_listeners_test.cpp",
+    "adb_trace_test.cpp",
     "adb_utils_test.cpp",
     "fdevent/fdevent_test.cpp",
     "shell_service_protocol.cpp",
@@ -261,12 +248,10 @@ libadb_test_srcs = [
 cc_library_host_static {
     name: "libadb_host",
     defaults: ["adb_defaults"],
-
     srcs: libadb_srcs + [
-        "client/openscreen/mdns_service_info.cpp",
-        "client/openscreen/platform/logging.cpp",
-        "client/openscreen/platform/task_runner.cpp",
-        "client/openscreen/platform/udp_socket.cpp",
+        "client/blame_kill.cpp",
+        "client/adbmdns/adbmdns.cpp",
+        "client/adbusb/adb_usb_connection.cpp",
         "client/auth.cpp",
         "client/adb_wifi.cpp",
         "client/detach.cpp",
@@ -287,10 +272,20 @@ cc_library_host_static {
 
     target: {
         linux: {
-            srcs: ["client/usb_linux.cpp"] + libadb_linux_srcs,
+            srcs: [
+                "client/usb_linux.cpp",
+                "client/usb_linux_netlink.cpp",
+                "client/adbusb/linux.cpp",
+            ] + libadb_linux_srcs,
+            static_libs: [
+                "libprocinfo",
+            ],
         },
         darwin: {
-            srcs: ["client/usb_osx.cpp"] + libadb_darwin_srcs,
+            srcs: [
+                "client/usb_osx.cpp",
+                "client/adbusb/macos.cpp",
+            ] + libadb_darwin_srcs,
         },
         not_windows: {
             srcs: libadb_posix_srcs,
@@ -299,6 +294,7 @@ cc_library_host_static {
             enabled: true,
             srcs: [
                 "client/usb_windows.cpp",
+                "client/adbusb/windows.cpp",
             ] + libadb_windows_srcs,
             shared_libs: ["AdbWinApi"],
         },
@@ -316,8 +312,7 @@ cc_library_host_static {
         "libcutils",
         "libdiagnose_usb",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-lite",
         "libusb",
         "libutils",
@@ -366,6 +361,7 @@ cc_test_host {
     srcs: libadb_test_srcs + [
         "client/adb_wifi_test.cpp",
         "client/commandline_test.cpp",
+        "client/console_test.cpp",
         "client/discovered_services_test.cpp",
         "client/mdns_utils_test.cpp",
         "test_utils/test_utils.cpp",
@@ -387,11 +383,11 @@ cc_test_host {
         "libcutils",
         "libdiagnose_usb",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",
+        "libadbmdns_bridge",
     ],
 
     target: {
@@ -409,6 +405,12 @@ cc_test_host {
             strip: {
                 none: true,
             },
+            srcs: [
+                "client/usb_linux_test.cpp",
+            ],
+            static_libs: [
+                "libprocinfo",
+            ],
         },
         darwin: {
             sanitize: {
@@ -474,8 +476,7 @@ cc_defaults {
         "liblog",
         "liblog",
         "liblz4",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
+
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",
@@ -483,6 +484,7 @@ cc_defaults {
         "libz",
         "libziparchive",
         "libzstd",
+        "libadbmdns_bridge",
     ],
 
     // Don't add anything here, we don't want additional shared dependencies
@@ -505,6 +507,11 @@ cc_defaults {
         darwin: {
             cflags: [
                 "-Wno-sizeof-pointer-memaccess",
+            ],
+        },
+        linux: {
+            static_libs: [
+                "libprocinfo",
             ],
         },
         windows: {
@@ -611,6 +618,9 @@ cc_library_static {
             shared_libs: [
                 "adbd_flags_c_lib",
             ],
+            static_libs: [
+                "android_adbdauth_flags_cc_lib",
+            ],
         },
         recovery: {
             exclude_shared_libs: [
@@ -701,6 +711,7 @@ cc_library {
             ],
             static_libs: [
                 "android_trade_in_mode_flags_cc_lib",
+                "android_adbdauth_flags_cc_lib",
             ],
         },
         recovery: {
@@ -822,10 +833,6 @@ cc_defaults {
         "libminijail",
         "libssl",
     ],
-
-    shared_libs: [
-        "libadbd_auth",
-    ],
 }
 
 cc_binary {
@@ -838,6 +845,7 @@ cc_binary {
         android: {
             static_libs: [
                 "android_trade_in_mode_flags_cc_lib",
+                "android_adbdauth_flags_cc_lib",
             ],
             shared_libs: [
                 "adbd_flags_c_lib",
@@ -851,6 +859,13 @@ cc_binary {
     defaults: [
         "adbd_binary_defaults",
     ],
+    target: {
+        android: {
+            static_libs: [
+                "android_adbdauth_flags_cc_lib",
+            ],
+        },
+    },
     recovery: true,
     stem: "adbd",
 }
@@ -958,6 +973,7 @@ cc_test {
             ],
             static_libs: [
                 "android_trade_in_mode_flags_cc_lib",
+                "android_adbdauth_flags_cc_lib",
             ],
         },
     },
@@ -970,10 +986,9 @@ cc_test {
     stl: "libc++_static",
     static_libs: ADBD_TEST_LIBS,
 
-    // Shared lib versions of static libs can potentially come from
-    // libadbd_binary_dependencies (e.g. libbase as a shared_lib, depending on
-    // library_linking_strategy), which will cause both shared/static versions of
-    // the same library to be in the link action.
+    // Shared lib versions of static libs can come from
+    // libadbd_binary_dependencies, which will cause both shared/static versions
+    // of the same library to be in the link action.
     //
     // adbd_test uses the static version of these libraries above, so exclude them here.
     exclude_shared_libs: ADBD_TEST_LIBS,
@@ -1062,6 +1077,7 @@ cc_library_host_static {
         "libutils",
         "libz",
         "libziparchive",
+        "libadbmdns_bridge",
     ],
     proto: {
         type: "lite",
@@ -1100,19 +1116,23 @@ cc_test_host {
         "libdiagnose_usb",
         "libfastdeploy_host",
         "liblog",
-        "libopenscreen-discovery",
-        "libopenscreen-platform-impl",
         "libprotobuf-cpp-full",
         "libssl",
         "libusb",
         "libutils",
         "libz",
         "libziparchive",
+        "libadbmdns_bridge",
     ],
     target: {
         windows: {
             enabled: true,
             shared_libs: ["AdbWinApi"],
+        },
+        linux: {
+            static_libs: [
+                "libprocinfo",
+            ],
         },
     },
     data: [

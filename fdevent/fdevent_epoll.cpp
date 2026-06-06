@@ -28,8 +28,6 @@
 #include "adb_unique_fd.h"
 #include "fdevent.h"
 
-#define TRACE_TAG FDEVENT
-
 static void fdevent_interrupt(int fd, unsigned, void*) {
     uint64_t buf;
     ssize_t rc = TEMP_FAILURE_RETRY(adb_read(fd, &buf, sizeof(buf)));
@@ -162,7 +160,8 @@ void fdevent_context_epoll::Loop() {
                 events |= FDE_READ | FDE_ERROR;
             }
 
-            D("%s got events 0x%X", dump_fde(fde).c_str(), events);
+            DLOG(FDEVENT) << android::base::StringPrintf("%s got events 0x%X",
+                                                         dump_fde(fde).c_str(), events);
             auto& fde_event = fde_events.emplace_back(fde, events);
             event_map[fde] = &fde_event;
             fde->last_active = post_poll;

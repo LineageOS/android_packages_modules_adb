@@ -16,6 +16,8 @@
 
 #include "mdns.h"
 
+#if defined(__ANDROID__)
+
 #include "adb_mdns.h"
 #include "adb_trace.h"
 #include "sysdeps.h"
@@ -35,9 +37,11 @@
 #include <thread>
 #include <vector>
 
+#include <adbd_auth.h>
 #include <android-base/logging.h>
 #include <android-base/properties.h>
 #include <android-base/thread_annotations.h>
+#include <com_android_adbdauth_flags.h>
 
 using namespace std::chrono_literals;
 
@@ -47,6 +51,16 @@ using namespace std::chrono_literals;
 
 // Bonjour handles for registered services.
 static DNSServiceRef mdns_refs[kNumADBDNSServices];
+
+// Depending on how adbd registers services (mdnsd vs NsdManager), the operation can be
+// performed right away (mdnsd) or later when the framework starts (NsdManager).
+// In the latter case, we store the tcp port until we can request a registration.
+static uint16_t adb_wifi_tcp_port = 0;
+
+static AdbdAuthContext* auth_ctx;
+void adbd_mdns_init(AdbdAuthContext* ctx) {
+    auth_ctx = ctx;
+}
 
 static std::string RandomAlphaNumString(size_t len) {
     std::string ret;
@@ -144,12 +158,12 @@ static void register_mdns_service(int index, int port, const std::string& servic
         LOG(ERROR) << "Could not register mDNS service " << kADBDNSServices[index] << ", error ("
                    << error << ").";
     } else {
-        VLOG(MDNS) << "adbd mDNS service " << kADBDNSServices[index] << " registered";
+        DLOG(MDNS) << "adbd mDNS service " << kADBDNSServices[index] << " registered";
     }
 }
 
 static void unregister_mdns_service(int index) {
-    VLOG(MDNS) << "Unregistering TLS service";
+    DLOG(MDNS) << "Unregistering TLS service";
     if (mdns_refs[index] == nullptr) {
         return;
     }
@@ -188,13 +202,13 @@ class MdnsWorkerThread {
 
     // This also tears down any adb secure mDNS services, if they exist.
     static void Teardown() {
-        VLOG(MDNS) << "Tearing down mdns";
+        DLOG(MDNS) << "Tearing down mdns";
         MdnsWorkerThread::Get().AddTask([] {
-            VLOG(MDNS) << "Unregistering tcp mDNS service";
+            DLOG(MDNS) << "Unregistering tcp mDNS service";
             unregister_mdns_service(kADBTransportServiceRefIndex);
         });
         MdnsWorkerThread::Get().AddTask([] {
-            VLOG(MDNS) << "Unregistering tls mDNS service";
+            DLOG(MDNS) << "Unregistering tls mDNS service";
             unregister_mdns_service(kADBSecureConnectServiceRefIndex);
         });
     }
@@ -241,28 +255,89 @@ class MdnsWorkerThread {
 // Public interface/////////////////////////////////////////////////////////////
 
 void register_adb_tcp_service(int tcp_port) {
+    // If we register service with framework, we defer registration until framework is started.
+    // We will need to "remember" what tcp port was registered. We save it here.
+    adb_wifi_tcp_port = tcp_port;
+
+    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
+        return;
+    }
     MdnsWorkerThread::Get().AddTask([tcp_port] {
-        std::string hostname = "adb-";
-        hostname += android::base::GetProperty("ro.serialno", "unidentified");
-        VLOG(MDNS) << "Registering tcp service on port: " << tcp_port;
+        std::string hostname = ReadDeviceGuid();
+        DLOG(MDNS) << "Registering tcp service on port: " << tcp_port;
         register_mdns_service(kADBTransportServiceRefIndex, tcp_port, hostname);
     });
 }
 
 void register_adb_tls_service(int tls_port) {
-    MdnsWorkerThread::Get().AddTask([tls_port] {
-        auto service_name = ReadDeviceGuid();
-        if (service_name.empty()) {
+    auto service_name = ReadDeviceGuid();
+    if (service_name.empty()) {
+        LOG(WARNING) << "Unable to register TLS: DeviceGUID is empty";
+        return;
+    }
+
+    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
+        if (__builtin_available(android 37, *)) {
+            LOG(INFO) << "Registering TLS with framework '" << service_name << "'";
+            adbd_auth_register_service(auth_ctx, service_name.c_str(),
+                                       kADBDNSServices[kADBSecureConnectServiceRefIndex], tls_port);
             return;
         }
-        VLOG(MDNS) << "Registering tls service (" << service_name << ") on port: " << tls_port;
+    }
+
+    // Fallback to registering with mdnsd
+    MdnsWorkerThread::Get().AddTask([=] {
+        DLOG(MDNS) << "Registering tls service (" << service_name << ") on port: " << tls_port;
         register_mdns_service(kADBSecureConnectServiceRefIndex, tls_port, service_name);
     });
 }
 
 void unregister_adb_tls_service() {
+    auto service_name = ReadDeviceGuid();
+    if (service_name.empty()) {
+        LOG(WARNING) << "Unable to unregister TLS: DeviceGUID is empty";
+        return;
+    }
+
+    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
+        if (__builtin_available(android 37, *)) {
+            adbd_auth_unregister_service(auth_ctx, service_name.c_str(),
+                                         kADBDNSServices[kADBSecureConnectServiceRefIndex]);
+            return;
+        }
+    }
+
+    // Fallback to unregistering with mdnsd
     MdnsWorkerThread::Get().AddTask([] {
-        VLOG(MDNS) << "Unregistering tls service";
+        DLOG(MDNS) << "Unregistering tls service";
         unregister_mdns_service(kADBSecureConnectServiceRefIndex);
     });
 }
+
+void on_framework_connected() {
+    if (com_android_adbdauth_flags_use_tls_lifecycle() && adb_wifi_tcp_port != 0) {
+        // This callback runs on adbd_auth thread. Since we are calling back into it, it is a good
+        // idea to run on the mdns thread in order to avoid deadlocks.
+        MdnsWorkerThread::Get().AddTask([] {
+            auto service_name = ReadDeviceGuid();
+            if (service_name.empty()) {
+                LOG(WARNING) << "Unable to register TCP: DeviceGUID is empty";
+                return;
+            }
+
+            if (__builtin_available(android 37, *)) {
+                LOG(INFO) << "Registering TCP with framework '" << service_name << "'";
+                adbd_auth_register_service(auth_ctx, service_name.c_str(),
+                                           kADBDNSServices[kADBTransportServiceRefIndex],
+                                           adb_wifi_tcp_port);
+            }
+        });
+    }
+}
+#else
+void register_adb_tcp_service(int tcp_port) {}
+void register_adb_tls_service(int tls_port) {}
+void unregister_adb_tls_service() {}
+void adbd_mdns_init(AdbdAuthContext* ctx) {}
+void on_framework_connected() {}
+#endif  // defined(__ANDROID__)
