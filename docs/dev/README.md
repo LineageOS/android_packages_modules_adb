@@ -13,4 +13,6 @@
 - [How ADB Incremental install works](incremental-install.md)
 - [How ADB manages public keys](keystore.md)
 - [ADB watchdog](watchdog.md)
+- [How ADB Wifi 2.0 works](adb_wifi_2.md)
 - [mDNS 101](mdns.md)
+- [ADB, USB, and Windows](adb_usb_windows.md)

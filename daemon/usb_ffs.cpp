@@ -26,6 +26,7 @@
 #include <android-base/unique_fd.h>
 
 #include "adb.h"
+#include "adb_usb_interface.h"
 #include "usb_windows_guid.h"
 
 #define MAX_PACKET_SIZE_FS 64
@@ -226,13 +227,11 @@ static struct usb_os_desc_header os_prop_header = {
     .wCount = cpu_to_le16(1),
 };
 
-#define STR_INTERFACE_ "ADB Interface"
-
 static const struct {
     struct usb_functionfs_strings_head header;
     struct {
         __le16 code;
-        const char str1[sizeof(STR_INTERFACE_)];
+        const char str1[sizeof(ADB_USB_INTERFACE_NAME)];
     } __attribute__((packed)) lang0;
 } __attribute__((packed)) strings = {
     .header = {
@@ -243,7 +242,7 @@ static const struct {
     },
     .lang0 = {
         cpu_to_le16(0x0409), /* en-us */
-        STR_INTERFACE_,
+        ADB_USB_INTERFACE_NAME,
     },
 };
 // clang-format on

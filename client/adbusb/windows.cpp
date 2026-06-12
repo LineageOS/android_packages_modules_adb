@@ -43,6 +43,7 @@
 
 #include "adb.h"
 #include "adb_trace.h"
+#include "adb_usb_interface.h"
 #include "client/adbusb/adb_usb_connection.h"
 #include "client/usb.h"
 #include "transport.h"
@@ -79,11 +80,13 @@ static const GUID& GetAndroidUsbGuid() {
 class WindowsAdbUsbConnection : public AdbUsbNative {
   public:
     WindowsAdbUsbConnection(std::string device_path, HANDLE device_handle,
-                            WINUSB_INTERFACE_HANDLE winusb_handle, uint8_t bulk_in_pipe,
+                            WINUSB_INTERFACE_HANDLE parent_handle,
+                            WINUSB_INTERFACE_HANDLE adb_handle, uint8_t bulk_in_pipe,
                             uint8_t bulk_out_pipe, uint64_t max_speed, uint64_t negotiated_speed)
         : device_path_(device_path),
           device_handle_(device_handle),
-          winusb_handle_(winusb_handle),
+          parent_handle_(parent_handle),
+          adb_handle_(adb_handle),
           bulk_in_pipe_(bulk_in_pipe),
           bulk_out_pipe_(bulk_out_pipe),
           max_speed_(max_speed),
@@ -104,12 +107,28 @@ class WindowsAdbUsbConnection : public AdbUsbNative {
   private:
     std::string device_path_;
     HANDLE device_handle_;
-    WINUSB_INTERFACE_HANDLE winusb_handle_;
+
+    // We have two handles because WinUSB may bind to the primary interface if no composite
+    // driver was loaded and the device was not broken down. In that case, a single WinUSB
+    // driver is bound to the whole device. Opening the device handle gives the primary
+    // interface, and we must manually switch WinUSB internal state when we iterate over them.
+    // Additionally, the parent handle must remain open while the ADB handle is opened.
+    WINUSB_INTERFACE_HANDLE parent_handle_;
+    WINUSB_INTERFACE_HANDLE adb_handle_;
     unsigned char bulk_in_pipe_;
     unsigned char bulk_out_pipe_;
     uint64_t max_speed_;
     uint64_t negotiated_speed_;
 };
+
+static std::ostream& operator<<(std::ostream& os, const USB_INTERFACE_DESCRIPTOR& desc) {
+    return os << "bInterfaceNumber=" << (int)desc.bInterfaceNumber
+              << ", bAlternateSetting=" << (int)desc.bAlternateSetting
+              << ", bNumEndpoints=" << (int)desc.bNumEndpoints
+              << ", bInterfaceClass=" << (int)desc.bInterfaceClass
+              << ", bInterfaceSubClass=" << (int)desc.bInterfaceSubClass
+              << ", bInterfaceProtocol=" << (int)desc.bInterfaceProtocol;
+}
 
 // Retrieve the last error and convert it to a string
 static std::string GetLastErrorString() {
@@ -299,7 +318,7 @@ static std::string get_string_descriptor(WINUSB_INTERFACE_HANDLE winusb_handle,
 
 int WindowsAdbUsbConnection::Write(const void* data, int len) {
     ULONG bytes_written = 0;
-    if (!WinUsb_WritePipe(winusb_handle_, bulk_out_pipe_, (PUCHAR)data, len, &bytes_written,
+    if (!WinUsb_WritePipe(adb_handle_, bulk_out_pipe_, (PUCHAR)data, len, &bytes_written,
                           nullptr)) {
         DLOG(USB) << "usb_write failed: " << GetLastErrorString();
         return -1;
@@ -317,7 +336,7 @@ int WindowsAdbUsbConnection::Write(const void* data, int len) {
 int WindowsAdbUsbConnection::Read(void* data, int len) {
     DLOG(USB) << "Reading...";
     ULONG bytes_read = 0;
-    if (!WinUsb_ReadPipe(winusb_handle_, bulk_in_pipe_, (PUCHAR)data, len, &bytes_read, nullptr)) {
+    if (!WinUsb_ReadPipe(adb_handle_, bulk_in_pipe_, (PUCHAR)data, len, &bytes_read, nullptr)) {
         DLOG(USB) << "usb_read failed: " << GetLastErrorString();
         return -1;
     }
@@ -332,10 +351,17 @@ void WindowsAdbUsbConnection::Reset() {
 
 void WindowsAdbUsbConnection::Kick() {
     DLOG(USB) << "Kicking USB device";
-    if (winusb_handle_) {
-        DLOG(USB) << "Freeing winusb handle";
-        WinUsb_Free(winusb_handle_);
-        winusb_handle_ = nullptr;
+    if (adb_handle_) {
+        DLOG(USB) << "Freeing adb handle";
+        if (adb_handle_ != parent_handle_) {
+            WinUsb_Free(adb_handle_);
+        }
+        adb_handle_ = nullptr;
+    }
+    if (parent_handle_) {
+        DLOG(USB) << "Freeing parent handle";
+        WinUsb_Free(parent_handle_);
+        parent_handle_ = nullptr;
     }
     if (device_handle_ != INVALID_HANDLE_VALUE && device_handle_ != nullptr) {
         DLOG(USB) << "Closing device handle";
@@ -508,6 +534,44 @@ static uint64_t GetNegotiatedSpeed(const char* devicePath) {
     return 480;
 }
 
+// In the case where WinUSB was loaded for the whole device (consequence of Microsoft Object
+// Descriptor) the primary handle is bound to interface 0. This function allows to get the correct
+// handle for the ADB interface.
+static WINUSB_INTERFACE_HANDLE GetAssociatedWinUsbHandle(WINUSB_INTERFACE_HANDLE primary_handle,
+                                                         uint8_t target_interface_number,
+                                                         uint8_t num_interfaces) {
+    USB_INTERFACE_DESCRIPTOR interface_descriptor;
+
+    // Check if the primary handle is already bound to the target interface.
+    if (WinUsb_QueryInterfaceSettings(primary_handle, 0, &interface_descriptor)) {
+        if (interface_descriptor.bInterfaceNumber == target_interface_number) {
+            VLOG(USB) << "Primary WinUSB handle already bound to ADB interface.";
+            return primary_handle;
+        }
+    }
+
+    if (num_interfaces <= 1) {
+        return nullptr;
+    }
+
+    // Otherwise, search through associated interfaces.
+    for (UCHAR index = 0; index < num_interfaces - 1; index++) {
+        WINUSB_INTERFACE_HANDLE temp_handle;
+        if (!WinUsb_GetAssociatedInterface(primary_handle, index, &temp_handle)) {
+            break;
+        }
+        if (WinUsb_QueryInterfaceSettings(temp_handle, 0, &interface_descriptor)) {
+            if (interface_descriptor.bInterfaceNumber == target_interface_number) {
+                VLOG(USB) << "Found ADB interface in associated interface index " << (int)index;
+                return temp_handle;
+            }
+        }
+        WinUsb_Free(temp_handle);
+    }
+
+    return nullptr;
+}
+
 static void process_usb_device(const std::string& device_path) {
     DLOG(USB) << "Processing USB device: " << device_path;
 
@@ -526,16 +590,16 @@ static void process_usb_device(const std::string& device_path) {
         DLOG(USB) << "WinUsb_Initialize failed for " << device_path << ": " << GetLastErrorString();
         return;
     }
-    std::unique_ptr<void, WinUsbHandleDeleter> winusb_handle(temp_winusb_handle);
+    std::unique_ptr<void, WinUsbHandleDeleter> parent_handle(temp_winusb_handle);
 
     uint64_t negotiated_speed = GetNegotiatedSpeed(device_path.c_str());
-    uint64_t max_speed = GetMaxSpeed(winusb_handle.get());
-    std::vector<USHORT> supported_langs = get_supported_languages(winusb_handle.get());
+    uint64_t max_speed = GetMaxSpeed(parent_handle.get());
+    std::vector<USHORT> supported_langs = get_supported_languages(parent_handle.get());
 
     // Get the device descriptor to find string indices
     USB_DEVICE_DESCRIPTOR device_desc;
     ULONG length = 0;
-    if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_DEVICE_DESCRIPTOR_TYPE, 0,
+    if (!WinUsb_GetDescriptor(parent_handle.get(), USB_DEVICE_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, (PUCHAR)&device_desc, sizeof(device_desc),
                               &length)) {
         DLOG(USB) << "Failed to get device descriptor: " << GetLastErrorString();
@@ -543,12 +607,12 @@ static void process_usb_device(const std::string& device_path) {
     }
 
     std::string serial =
-            get_string_descriptor(winusb_handle.get(), supported_langs, device_desc.iSerialNumber);
+            get_string_descriptor(parent_handle.get(), supported_langs, device_desc.iSerialNumber);
 
     // Get the configuration descriptor header to know how much to allocate.
     USB_CONFIGURATION_DESCRIPTOR config_header;
     ULONG bytes_returned;
-    if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
+    if (!WinUsb_GetDescriptor(parent_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, (PUCHAR)&config_header, sizeof(config_header),
                               &bytes_returned)) {
         DLOG(USB) << "Failed to get configuration descriptor header: " << GetLastErrorString();
@@ -558,7 +622,7 @@ static void process_usb_device(const std::string& device_path) {
     // Allocate and get the full configuration descriptor.
     std::vector<UCHAR> buffer(config_header.wTotalLength);
     PUSB_CONFIGURATION_DESCRIPTOR config_desc = (PUSB_CONFIGURATION_DESCRIPTOR)buffer.data();
-    if (!WinUsb_GetDescriptor(winusb_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
+    if (!WinUsb_GetDescriptor(parent_handle.get(), USB_CONFIGURATION_DESCRIPTOR_TYPE, 0,
                               kDescriptorRequest, buffer.data(), (ULONG)buffer.size(),
                               &bytes_returned)) {
         DLOG(USB) << "Failed to get full configuration descriptor: " << GetLastErrorString();
@@ -604,13 +668,40 @@ static void process_usb_device(const std::string& device_path) {
             return;
         }
 
-        DLOG(USB) << "Found ADB interface";
+        // If we iterate over interfaces, we must make sure we get the right handle for the current
+        // interface.
+        WINUSB_INTERFACE_HANDLE adb_handle =
+                GetAssociatedWinUsbHandle(parent_handle.get(), interface_desc->bInterfaceNumber,
+                                          config_header.bNumInterfaces);
+        if (adb_handle == nullptr) {
+            DLOG(USB) << "Failed to find WinUSB handle for ADB interface bInterfaceNumber="
+                      << (int)interface_desc->bInterfaceNumber;
+            return;
+        }
+
+        // We have had bugs where we would bind to a WinUSB interface that was not ADB.
+        // The connection would remain in OFFLINE forever. Printing the name of the interface
+        // and issuing a warning when it's not "ADB Interface" should help catch such bugs in the
+        // future.
+        std::string interface_name = "Unknown";
+        USB_INTERFACE_DESCRIPTOR intf_desc;
+        if (WinUsb_QueryInterfaceSettings(adb_handle, 0, &intf_desc)) {
+            interface_name =
+                    get_string_descriptor(adb_handle, supported_langs, intf_desc.iInterface);
+        }
+        DLOG(USB) << "Found ADB interface (" << *interface_desc << ", name=\"" << interface_name
+                  << "\")";
+
+        if (interface_name != ADB_USB_INTERFACE_NAME) {
+            WLOG(USB) << "WinUSB interface name is not '" << ADB_USB_INTERFACE_NAME << "' but '"
+                      << interface_name << "' (" << *interface_desc << ")";
+        }
 
         uint8_t bulk_in_pipe = 0;
         uint8_t bulk_out_pipe = 0;
         for (int i = 0; i < interface_desc->bNumEndpoints; ++i) {
             WINUSB_PIPE_INFORMATION pipe_info;
-            if (!WinUsb_QueryPipe(winusb_handle.get(), 0, i, &pipe_info)) {
+            if (!WinUsb_QueryPipe(adb_handle, 0, i, &pipe_info)) {
                 continue;
             }
 
@@ -625,9 +716,12 @@ static void process_usb_device(const std::string& device_path) {
                 // Android devices need a zero-length packet for bulk out. We set WinUsb
                 // SHORT_PACKET_TERMINATE policy so it is done automatically.
                 UCHAR enable_zlp = TRUE;  // Set to TRUE (1)
-                if (!WinUsb_SetPipePolicy(winusb_handle.get(), bulk_out_pipe,
-                                          SHORT_PACKET_TERMINATE, sizeof(UCHAR), &enable_zlp)) {
+                if (!WinUsb_SetPipePolicy(adb_handle, bulk_out_pipe, SHORT_PACKET_TERMINATE,
+                                          sizeof(UCHAR), &enable_zlp)) {
                     DLOG(USB) << "Failed to set ZLP policy: " << GetLastErrorString();
+                    if (adb_handle != parent_handle.get()) {
+                        WinUsb_Free(adb_handle);
+                    }
                     return;
                 }
             }
@@ -635,6 +729,9 @@ static void process_usb_device(const std::string& device_path) {
 
         if (bulk_in_pipe == 0 || bulk_out_pipe == 0) {
             DLOG(USB) << "Could not find bulk in or bulk out pipe.";
+            if (adb_handle != parent_handle.get()) {
+                WinUsb_Free(adb_handle);
+            }
             return;
         }
 
@@ -646,8 +743,8 @@ static void process_usb_device(const std::string& device_path) {
         DLOG(USB) << "  negotiated_speed: " << negotiated_speed;
 
         auto bc = std::make_unique<AdbUsbConnection>(std::make_unique<WindowsAdbUsbConnection>(
-                device_path, device_handle.release(), winusb_handle.release(), bulk_in_pipe,
-                bulk_out_pipe, max_speed, negotiated_speed));
+                device_path, device_handle.release(), parent_handle.release(), adb_handle,
+                bulk_in_pipe, bulk_out_pipe, max_speed, negotiated_speed));
         auto connection(std::make_shared<BlockingConnectionAdapter>(std::move(bc)));
         register_libusb_transport(connection, serial.c_str(), "", 1);
         return;
