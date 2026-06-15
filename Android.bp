@@ -940,6 +940,10 @@ ADBD_TEST_LIBS = [
     "libadbd_auth",
     "libbase",
     "libusb",
+    "libgmock",
+    "libssl",
+    "adbd_flags_c_lib",
+    "libaconfig_storage_read_api_cc",
 ]
 
 cc_test {
@@ -950,8 +954,17 @@ cc_test {
         "libadbd_binary_dependencies",
     ],
 
+    cflags: [
+        "-DUNIT_TEST",
+    ],
+
     recovery_available: false,
     srcs: libadb_test_srcs + [
+        "daemon/abb_service.cpp",
+        "daemon/framebuffer_service.cpp",
+        "daemon/file_sync_service.cpp",
+        "daemon/main.cpp",
+        "daemon/main_test.cpp",
         "daemon/restart_service.cpp",
         "daemon/restart_service_test.cpp",
         "daemon/services.cpp",
@@ -980,6 +993,9 @@ cc_test {
 
     shared_libs: [
         "liblog",
+        "libminijail",
+        "libcap",
+        "liblz4",
     ],
 
     version_script: "adbd_test.map",
