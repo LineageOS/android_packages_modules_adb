@@ -792,6 +792,21 @@ static UsbMonitor g_usb_monitor [[clang::no_destroy]];
 // We never intercept any message. We just act when we see a device that may be interesting.
 static LRESULT CALLBACK messageLoopProcessor(HWND hWnd, UINT message, WPARAM wParam,
                                              LPARAM lParam) {
+    // Resuming from sleep or hibernation can leave existing WinUSB handles in a zombie
+    // state. Kicking all devices forces a reconnect and prompts the device to re-do the
+    // connect/auth handshake. Otherwise, the server would be left waiting on handles
+    // that never respond. This can easily be tested with
+    // $ powercfg.exe /hibernate on
+    // $ shutdown /h
+    // Then press the power button to wake up the computer.
+    if (message == WM_POWERBROADCAST && wParam == PBT_APMRESUMEAUTOMATIC) {
+        DLOG(USB) << "Received (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) notification, "
+                     "so disconnecting all USB devices";
+        close_usb_devices();
+        scan_usb_devices();
+        return TRUE;
+    }
+
     if (message != WM_DEVICECHANGE || lParam == 0) {
         return DefWindowProcA(hWnd, message, wParam, lParam);
     }
@@ -831,8 +846,11 @@ static void MessageLoopThread() {
         return;
     }
 
-    g_usb_monitor.windows_handle = CreateWindowExA(0, wx.lpszClassName, "ADB USB Monitor", 0, 0, 0,
-                                                   0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    // We cannot use a "message-only window" because we also want to receive power and resume
+    // broadcast message. We create a "regular" window that cannot become active.
+    g_usb_monitor.windows_handle =
+            CreateWindowExA(WS_EX_NOACTIVATE, wx.lpszClassName, "ADB USB Monitor", WS_POPUP, 0, 0,
+                            0, 0, nullptr, nullptr, wx.hInstance, nullptr);
     if (g_usb_monitor.windows_handle == nullptr) {
         DLOG(USB) << "CreateWindowExA failed: " << GetLastErrorString();
         return;

@@ -1415,13 +1415,15 @@ HostRequestResult handle_host_request(std::string_view service, TransportType ty
 
     if (service == "reconnect-offline") {
         std::string response;
-        close_usb_devices([&response](const atransport* transport) {
-            if (!ConnectionStateIsOnline(transport->GetConnectionState())) {
-                response += "reconnecting " + transport->serial_name() + "\n";
-                return true;
-            }
-            return false;
-        }, true);
+        close_devices(
+                [&response](const atransport* transport) {
+                    if (!ConnectionStateIsOnline(transport->GetConnectionState())) {
+                        response += "reconnecting " + transport->serial_name() + "\n";
+                        return true;
+                    }
+                    return false;
+                },
+                true);
         if (!response.empty()) {
             response.resize(response.size() - 1);
         }

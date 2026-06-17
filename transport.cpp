@@ -1523,22 +1523,24 @@ std::string list_transports(TrackerOutputType outputType) {
     }
 }
 
-void close_usb_devices(std::function<bool(const atransport*)> predicate, bool reset) {
+void close_devices(std::function<bool(const atransport*)> predicate, bool reset) {
     std::lock_guard<std::recursive_mutex> lock(transport_lock);
     for (auto& t : transport_list) {
-        if (predicate(t)) {
-            if (reset) {
-                t->Reset();
-            } else {
-                t->Kick();
-            }
+        if (!predicate(t)) {
+            continue;
+        }
+
+        if (reset) {
+            t->Reset();
+        } else {
+            t->Kick();
         }
     }
 }
 
-/* hack for osx */
 void close_usb_devices(bool reset) {
-    close_usb_devices([](const atransport*) { return true; }, reset);
+    DLOG(USB) << "Closing USB devices reset=" << reset;
+    close_devices([](const atransport* t) { return t->type == kTransportUsb; }, reset);
 }
 #endif
 
