@@ -572,6 +572,22 @@ static WINUSB_INTERFACE_HANDLE GetAssociatedWinUsbHandle(WINUSB_INTERFACE_HANDLE
     return nullptr;
 }
 
+// Windows can send multiple DBT_DEVICEARRIVAL events for the exact same USB interface during
+// complex hardware enumerations. If we don't deduplicate them here, we will enqueue multiple
+// identical atransport objects onto the fdevent loop, causing transient duplicate device
+// errors.
+static bool is_known_device(const std::string& serial) {
+    bool already_exists = false;
+    iterate_transports([&](const atransport* t) {
+        if (t->serial_name() == serial) {
+            already_exists = true;
+            return false;
+        }
+        return true;
+    });
+    return already_exists;
+}
+
 static void process_usb_device(const std::string& device_path) {
     DLOG(USB) << "Processing USB device: " << device_path;
 
@@ -608,6 +624,15 @@ static void process_usb_device(const std::string& device_path) {
 
     std::string serial =
             get_string_descriptor(parent_handle.get(), supported_langs, device_desc.iSerialNumber);
+
+    if (serial.empty()) {
+        WLOG(USB) << "Device with empty serial number is unexpected: " << device_path;
+    }
+
+    if (is_known_device(serial)) {
+        DLOG(USB) << "Ignoring known device with serial: " << serial;
+        return;
+    }
 
     // Get the configuration descriptor header to know how much to allocate.
     USB_CONFIGURATION_DESCRIPTOR config_header;
