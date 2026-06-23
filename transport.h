@@ -542,7 +542,7 @@ bool register_socket_transport(unique_fd s, std::string transport_name, int port
 bool check_header(apacket* p, atransport* t);
 
 void close_usb_devices(bool reset = false);
-void close_usb_devices(std::function<bool(const atransport*)> predicate, bool reset = false);
+void close_devices(std::function<bool(const atransport*)> predicate, bool reset = false);
 
 void send_packet(apacket* p, atransport* t);
 

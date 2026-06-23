@@ -572,6 +572,22 @@ static WINUSB_INTERFACE_HANDLE GetAssociatedWinUsbHandle(WINUSB_INTERFACE_HANDLE
     return nullptr;
 }
 
+// Windows can send multiple DBT_DEVICEARRIVAL events for the exact same USB interface during
+// complex hardware enumerations. If we don't deduplicate them here, we will enqueue multiple
+// identical atransport objects onto the fdevent loop, causing transient duplicate device
+// errors.
+static bool is_known_device(const std::string& serial) {
+    bool already_exists = false;
+    iterate_transports([&](const atransport* t) {
+        if (t->serial_name() == serial) {
+            already_exists = true;
+            return false;
+        }
+        return true;
+    });
+    return already_exists;
+}
+
 static void process_usb_device(const std::string& device_path) {
     DLOG(USB) << "Processing USB device: " << device_path;
 
@@ -608,6 +624,15 @@ static void process_usb_device(const std::string& device_path) {
 
     std::string serial =
             get_string_descriptor(parent_handle.get(), supported_langs, device_desc.iSerialNumber);
+
+    if (serial.empty()) {
+        WLOG(USB) << "Device with empty serial number is unexpected: " << device_path;
+    }
+
+    if (is_known_device(serial)) {
+        DLOG(USB) << "Ignoring known device with serial: " << serial;
+        return;
+    }
 
     // Get the configuration descriptor header to know how much to allocate.
     USB_CONFIGURATION_DESCRIPTOR config_header;
@@ -792,6 +817,21 @@ static UsbMonitor g_usb_monitor [[clang::no_destroy]];
 // We never intercept any message. We just act when we see a device that may be interesting.
 static LRESULT CALLBACK messageLoopProcessor(HWND hWnd, UINT message, WPARAM wParam,
                                              LPARAM lParam) {
+    // Resuming from sleep or hibernation can leave existing WinUSB handles in a zombie
+    // state. Kicking all devices forces a reconnect and prompts the device to re-do the
+    // connect/auth handshake. Otherwise, the server would be left waiting on handles
+    // that never respond. This can easily be tested with
+    // $ powercfg.exe /hibernate on
+    // $ shutdown /h
+    // Then press the power button to wake up the computer.
+    if (message == WM_POWERBROADCAST && wParam == PBT_APMRESUMEAUTOMATIC) {
+        DLOG(USB) << "Received (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) notification, "
+                     "so disconnecting all USB devices";
+        close_usb_devices();
+        scan_usb_devices();
+        return TRUE;
+    }
+
     if (message != WM_DEVICECHANGE || lParam == 0) {
         return DefWindowProcA(hWnd, message, wParam, lParam);
     }
@@ -831,8 +871,11 @@ static void MessageLoopThread() {
         return;
     }
 
-    g_usb_monitor.windows_handle = CreateWindowExA(0, wx.lpszClassName, "ADB USB Monitor", 0, 0, 0,
-                                                   0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    // We cannot use a "message-only window" because we also want to receive power and resume
+    // broadcast message. We create a "regular" window that cannot become active.
+    g_usb_monitor.windows_handle =
+            CreateWindowExA(WS_EX_NOACTIVATE, wx.lpszClassName, "ADB USB Monitor", WS_POPUP, 0, 0,
+                            0, 0, nullptr, nullptr, wx.hInstance, nullptr);
     if (g_usb_monitor.windows_handle == nullptr) {
         DLOG(USB) << "CreateWindowExA failed: " << GetLastErrorString();
         return;
