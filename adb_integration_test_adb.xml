@@ -20,9 +20,15 @@
     </target_preparer>
 
     <target_preparer class="com.android.tradefed.targetprep.adb.AdbStopServerPreparer" />
+
+    <target_preparer class="com.android.tradefed.targetprep.PythonVirtualenvPreparer">
+        <option name="dep-module" value="zeroconf" />
+    </target_preparer>
+
     <test class="com.android.tradefed.testtype.python.PythonBinaryHostTest" >
         <option name="par-file-name" value="adb_integration_test_adb" />
         <option name="inject-android-serial" value="true" />
+        <option name="inject-build-key" value="VIRTUAL_ENV"/>
         <option name="test-timeout" value="2m" />
     </test>
 </configuration>
