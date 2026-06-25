@@ -44,3 +44,14 @@ are threads listening on system property changes in both adbd and framework. See
 
 If you are an ADB maintainer or/and have a few spare cycles, it would not be a bad idea to remove
 these in favor of using `adbd_auth`.
+
+
+## The Boot-up Sequence
+
+When a device boots, adbd is started very early by `init` and the Framework only comes up
+several seconds later. An unauthorized workstation will AUTH as soon as adbd comes online.
+However there is no framework to handle adbd's request to show the "key confirmation" dialog.
+
+In this case, the request from adbd is placed in the outbound queue of `adbd_auth`. When
+framework comes online, `adbd_auth` detects it and send all pending messages,
+including the request to show the "key confirmation" dialog.
