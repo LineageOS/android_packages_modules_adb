@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include <android-base/macros.h>
 
@@ -231,6 +232,16 @@ void send_tls_request(atransport* t);
 void send_ready(unsigned local, unsigned remote, atransport* t, uint32_t ack_bytes);
 
 void parse_banner(const std::string&, atransport* t);
+
+// Retrieve sockets (tcp/vsock/localfilesystem/localabstract) adbd should listen on and return a
+// list of addresses. The format of the addresses is:
+// - tcp:<port> (listens on all interfaces)
+// - tcp:<host>:<port> (listens on a specific host/IP)
+// - vsock:<port> (listens on any CID)
+// - vsock:<cid>:<port> (listens on a specific CID)
+// - localabstract:<name>
+// - localfilesystem:<path>
+std::vector<std::string> read_listen_addrs(bool is_usb);
 
 #if ADB_HOST
 // On startup, the adb server needs to wait until all of the connected devices are ready.
