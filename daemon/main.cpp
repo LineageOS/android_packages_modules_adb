@@ -58,10 +58,6 @@
 #include "daemon/transport_daemon.h"
 #include "daemon/watchdog.h"
 
-#if (defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__))
-#include <com_android_adbd_flags.h>
-#endif
-
 #if defined(__ANDROID__)
 static const char* root_seclabel = nullptr;
 static const char* tim_seclabel = nullptr;
@@ -188,18 +184,11 @@ static void drop_privileges() {
 }
 #endif
 
-static bool should_use_both_tcp_port_and_listen_addrs() {
-#if (defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__))
-    return com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs();
-#endif
-    return true;
-}
-
 std::vector<std::string> read_listen_addrs(bool is_usb) {
     std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
     std::vector<std::string> addrs;
 
-    if (prop_addr.empty() || should_use_both_tcp_port_and_listen_addrs()) {
+    if (prop_addr.empty()) {
         std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
         if (prop_port.empty()) {
             prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
@@ -216,7 +205,7 @@ std::vector<std::string> read_listen_addrs(bool is_usb) {
             DLOG(ADB) << android::base::StringPrintf("using tcp port=%d", port);
             addrs.push_back(android::base::StringPrintf("tcp:%d", port));
             addrs.push_back(android::base::StringPrintf("vsock:%d", port));
-        } else if (!is_usb && prop_addr.empty()) {
+        } else if (!is_usb) {
             // Listen on default port.
             addrs.push_back(
                     android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
