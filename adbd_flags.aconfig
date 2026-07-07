@@ -7,10 +7,3 @@ flag {
   description: "This flag is for restricting local CID access via vsock socket in adbd"
   bug: "414473085"
 }
-
-flag {
-  name: "adbd_use_both_tcp_port_and_listen_addrs"
-  namespace: "adb"
-  description: "Makes adbd listen to both adb.listen_addrs and adb.tcp.port"
-  bug: "408058433"
-}
