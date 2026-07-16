@@ -710,7 +710,6 @@ cc_library {
                 "libselinux",
             ],
             static_libs: [
-                "android_trade_in_mode_flags_cc_lib",
                 "android_adbdauth_flags_cc_lib",
             ],
         },
@@ -722,9 +721,6 @@ cc_library {
                 "adbd_flags_c_lib",
                 "libadb_pairing_auth",
                 "libadb_pairing_connection",
-            ],
-            exclude_static_libs: [
-                "android_trade_in_mode_flags_cc_lib",
             ],
         },
     },
@@ -844,7 +840,6 @@ cc_binary {
     target: {
         android: {
             static_libs: [
-                "android_trade_in_mode_flags_cc_lib",
                 "android_adbdauth_flags_cc_lib",
             ],
             shared_libs: [
@@ -985,7 +980,6 @@ cc_test {
                 "daemon/property_monitor_test.cpp",
             ],
             static_libs: [
-                "android_trade_in_mode_flags_cc_lib",
                 "android_adbdauth_flags_cc_lib",
             ],
         },
