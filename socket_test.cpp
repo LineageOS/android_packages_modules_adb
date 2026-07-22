@@ -34,6 +34,7 @@
 #include "sysdeps.h"
 #include "sysdeps/chrono.h"
 #include "test_utils/test_utils.h"
+#include "transport.h"
 
 using namespace std::string_literals;
 using namespace std::string_view_literals;
@@ -390,3 +391,343 @@ TEST(socket_test, test_parse_host_service_prefix) {
 }
 
 #endif  // ADB_HOST
+
+struct TestConnection : public Connection {
+    std::mutex mutex;
+    std::vector<apacket> packets;
+    bool Write(std::unique_ptr<apacket> packet) override {
+        std::lock_guard<std::mutex> lock(mutex);
+        packets.push_back(std::move(*packet));
+        return true;
+    }
+    bool Start() override { return true; }
+    void Stop() override {}
+    bool DoTlsHandshake(RSA*, std::string*) override { return true; }
+};
+
+TEST_F(LocalSocketTest, legacy_no_duplicate_okay_on_partial_writes) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    int send_buf_size = 4096;
+    adb_setsockopt(head_fd[1], SOL_SOCKET, SO_SNDBUF, &send_buf_size, sizeof(send_buf_size));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        apacket::payload_type data(std::string(64 * 1024, 'a'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    char read_buf[4096];
+    size_t total_read = 0;
+    while (total_read < 64 * 1024) {
+        ssize_t r = adb_read(head_fd[0], read_buf, sizeof(read_buf));
+        ASSERT_GT(r, 0);
+        total_read += r;
+    }
+
+    WaitForFdeventLoop();
+
+    size_t okay_count = 0;
+    for (const auto& p : test_conn->packets) {
+        if (p.msg.command == A_OKAY) {
+            okay_count++;
+        }
+    }
+
+    EXPECT_EQ(1u, okay_count);
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, deferred_ack_no_zero_byte_ack_on_eagain) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    int send_buf_size = 4096;
+    adb_setsockopt(head_fd[1], SOL_SOCKET, SO_SNDBUF, &send_buf_size, sizeof(send_buf_size));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetDelayedAck(true);
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        s->available_send_bytes = 0;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        std::vector<char> dummy(128 * 1024, 'x');
+        (void)adb_write(head_fd[1], dummy.data(), dummy.size());
+
+        apacket::payload_type data(std::string(4096, 'a'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    EXPECT_TRUE(test_conn->packets.empty()) << "Should not send 0-byte ack on EAGAIN!";
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, deferred_ack_correctly_acks_flushed_bytes) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetDelayedAck(true);
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        s->available_send_bytes = 0;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        apacket::payload_type data(std::string(1024, 'a'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    char read_buf[1024];
+    ReadFdExactly(head_fd[0], read_buf, sizeof(read_buf));
+
+    WaitForFdeventLoop();
+
+    uint32_t total_acked_bytes = 0;
+    for (const auto& p : test_conn->packets) {
+        if (p.msg.command == A_OKAY && p.payload.size() == sizeof(uint32_t)) {
+            uint32_t ack = 0;
+            memcpy(&ack, p.payload.data(), sizeof(ack));
+            total_acked_bytes += ack;
+        }
+    }
+
+    EXPECT_EQ(1024u, total_acked_bytes);
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, legacy_no_ack_on_eagain) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    int send_buf_size = 4096;
+    adb_setsockopt(head_fd[1], SOL_SOCKET, SO_SNDBUF, &send_buf_size, sizeof(send_buf_size));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        std::vector<char> dummy(128 * 1024, 'x');
+        (void)adb_write(head_fd[1], dummy.data(), dummy.size());
+
+        apacket::payload_type data(std::string(4096, 'a'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    size_t okay_count = 0;
+    for (const auto& p : test_conn->packets) {
+        if (p.msg.command == A_OKAY) {
+            okay_count++;
+        }
+    }
+    EXPECT_EQ(0u, okay_count) << "Legacy mode should not send A_OKAY on EAGAIN!";
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, deferred_ack_partial_write_credits) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    int send_buf_size = 4096;
+    adb_setsockopt(head_fd[1], SOL_SOCKET, SO_SNDBUF, &send_buf_size, sizeof(send_buf_size));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetDelayedAck(true);
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        s->available_send_bytes = 0;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        apacket::payload_type data(std::string(64 * 1024, 'a'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    char read_buf[4096];
+    ssize_t r = adb_read(head_fd[0], read_buf, sizeof(read_buf));
+    ASSERT_GT(r, 0);
+
+    WaitForFdeventLoop();
+
+    uint32_t acked_bytes = 0;
+    for (const auto& p : test_conn->packets) {
+        if (p.msg.command == A_OKAY && p.payload.size() == sizeof(uint32_t)) {
+            uint32_t ack = 0;
+            memcpy(&ack, p.payload.data(), sizeof(ack));
+            acked_bytes += ack;
+        }
+    }
+    EXPECT_GT(acked_bytes, 0u) << "Deferred ACK mode must credit partially flushed bytes!";
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, empty_queue_flush_sends_no_acks) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        // Queue is empty, enqueuing empty payload calls flush on empty queue and should send 0 ACKs
+        s->enqueue(s, apacket::payload_type());
+    });
+
+    WaitForFdeventLoop();
+
+    size_t okay_count = 0;
+    for (const auto& p : test_conn->packets) {
+        if (p.msg.command == A_OKAY) {
+            okay_count++;
+        }
+    }
+    EXPECT_EQ(0u, okay_count) << "Empty queue flush should not send any A_OKAY packets!";
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
+
+TEST_F(LocalSocketTest, deferred_ack_extreme_partial_read_credits) {
+    int head_fd[2];
+    ASSERT_EQ(0, adb_socketpair(head_fd));
+
+    int send_buf_size = 4096;
+    adb_setsockopt(head_fd[1], SOL_SOCKET, SO_SNDBUF, &send_buf_size, sizeof(send_buf_size));
+
+    auto test_conn = std::make_shared<TestConnection>();
+    atransport t{kTransportLocal};
+    t.SetDelayedAck(true);
+    t.SetConnection(test_conn);
+
+    PrepareThread();
+
+    const size_t kTotalBytes = 256 * 1024;
+    fdevent_run_on_looper([&]() {
+        asocket* s = create_local_socket(unique_fd(head_fd[1]));
+        s->transport = &t;
+        s->available_send_bytes = 0;
+        asocket* peer = create_remote_socket(1, &t);
+        s->peer = peer;
+        peer->peer = s;
+
+        apacket::payload_type data(std::string(kTotalBytes, 'z'));
+        s->enqueue(s, std::move(data));
+    });
+
+    WaitForFdeventLoop();
+
+    char read_buf[128];
+    size_t total_read = 0;
+    while (total_read < kTotalBytes) {
+        ssize_t r = adb_read(head_fd[0], read_buf, sizeof(read_buf));
+        ASSERT_GT(r, 0);
+        total_read += r;
+    }
+
+    WaitForFdeventLoop();
+
+    uint32_t total_acked_bytes = 0;
+    {
+        std::lock_guard<std::mutex> lock(test_conn->mutex);
+        for (const auto& p : test_conn->packets) {
+            if (p.msg.command == A_OKAY && p.payload.size() == sizeof(uint32_t)) {
+                uint32_t ack = 0;
+                memcpy(&ack, p.payload.data(), sizeof(ack));
+                total_acked_bytes += ack;
+            }
+        }
+    }
+
+    EXPECT_EQ(static_cast<uint32_t>(kTotalBytes), total_acked_bytes)
+            << "Cumulative byte credits across extreme partial reads must equal total bytes sent!";
+
+    adb_close(head_fd[0]);
+    WaitForFdeventLoop();
+    ASSERT_EQ(0u, fdevent_installed_count());
+    TerminateThread();
+}
