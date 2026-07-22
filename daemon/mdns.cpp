@@ -260,7 +260,11 @@ void register_adb_tcp_service(int tcp_port) {
     adb_wifi_tcp_port = tcp_port;
 
     if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        return;
+        // Framework registration is only supported on Android 37+.
+        // For older SDKs, fallback to mdnsd immediately.
+        if (__builtin_available(android 37, *)) {
+            return;
+        }
     }
     MdnsWorkerThread::Get().AddTask([tcp_port] {
         std::string hostname = ReadDeviceGuid();
