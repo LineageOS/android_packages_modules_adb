@@ -159,7 +159,6 @@ cc_defaults {
         "libcrypto_utils",
         "libcutils_sockets",
         "libdiagnose_usb",
-        "libmdnssd",
         "libprotobuf-cpp-lite",
         "libzstd",
     ],
@@ -575,6 +574,7 @@ cc_library_static {
         "daemon/jdwp_service.cpp",
         "daemon/logging.cpp",
         "daemon/mdns.cpp",
+        "daemon/mdnsd_client.cpp",
         "daemon/transport_socket_server.cpp",
     ],
 
@@ -582,7 +582,6 @@ cc_library_static {
 
     static_libs: [
         "libdiagnose_usb",
-        "libmdnssd",
     ],
 
     shared_libs: [
@@ -674,7 +673,6 @@ cc_library {
         "libbrotli",
         "libdiagnose_usb",
         "liblz4",
-        "libmdnssd",
         "libprotobuf-cpp-lite",
         "libzstd",
     ],
@@ -706,7 +704,6 @@ cc_library {
             ],
             shared_libs: [
                 "adbd_flags_c_lib",
-                "libmdnssd",
                 "libselinux",
             ],
             static_libs: [
@@ -759,7 +756,6 @@ cc_library {
         "libcutils_sockets",
         "libdiagnose_usb",
         "liblz4",
-        "libmdnssd",
         "libprotobuf-cpp-lite",
         "libzstd",
     ],
