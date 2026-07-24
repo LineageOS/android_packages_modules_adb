@@ -215,6 +215,13 @@ class MdnsWorkerThread {
 
     void EnsureMdnsdStarted() {
 #if defined(__ANDROID__)
+        // Since API 37, tcp and tls services are registered via the framework using NsdManager
+        // Thus, the legacy mdnsd service is no longer needed.
+        if (__builtin_available(android 37, *)) {
+            if (com_android_adbdauth_flags_use_tls_lifecycle()) {
+                return;
+            }
+        }
         if (android::base::GetProperty("init.svc.mdnsd", "") == "running") {
             return;
         }
