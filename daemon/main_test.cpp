@@ -15,6 +15,7 @@
  */
 
 #include <android-base/properties.h>
+#include <com_android_adbd_flags.h>
 #include <gmock/gmock.h>
 #include "adb.h"
 
@@ -115,6 +116,10 @@ TEST_F(ReadListenAddrsTest, ValidCustomPorts) {
 }
 
 TEST_F(ReadListenAddrsTest, NoPropsNotUsb) {
+    com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs(false);
+    EXPECT_THAT(read_listen_addrs(false), UnorderedElementsAre(default_tcp_, default_vsock_));
+
+    com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs(true);
     EXPECT_THAT(read_listen_addrs(false), UnorderedElementsAre(default_tcp_, default_vsock_));
 }
 
@@ -123,8 +128,18 @@ TEST_F(ReadListenAddrsTest, NoPropsIsUsb) {
 }
 
 TEST_F(ReadListenAddrsTest, ListenAddrsPrecedence) {
+    com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs(false);
     ASSERT_TRUE(android::base::SetProperty("service.adb.listen_addrs", "tcp:1111"));
     ASSERT_TRUE(
             android::base::SetProperty("service.adb.tcp.port", "2222"));  // This should be ignored
     EXPECT_THAT(read_listen_addrs(false), UnorderedElementsAre("tcp:1111"));
+}
+
+TEST_F(ReadListenAddrsTest, UseBothListenAddrsAndTcpPort) {
+    com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs(true);
+    ASSERT_TRUE(android::base::SetProperty("service.adb.listen_addrs", "tcp:1111"));
+    ASSERT_TRUE(android::base::SetProperty("service.adb.tcp.port",
+                                           "2222"));  // This should be used as well
+    EXPECT_THAT(read_listen_addrs(false),
+                UnorderedElementsAre("tcp:1111", "tcp:2222", "vsock:2222"));
 }

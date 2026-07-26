@@ -1168,4 +1168,5 @@ cc_aconfig_library {
         "com.android.adbd",
     ],
     min_sdk_version: "apex_inherit",
+    mode: "test",
 }
