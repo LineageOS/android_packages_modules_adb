@@ -12,8 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// The default_team and default_applicable_licenses defined here are
+// automatically inherited by all subpackages and their modules.
 package {
+    default_team: "trendy_team_android_debug_bridge",
     default_applicable_licenses: ["packages_modules_adb_license"],
+}
+
+team {
+    name: "trendy_team_android_debug_bridge",
+    // go/trendy/manage/engineers/6335824133455872
+    trendy_team_id: "6335824133455872",
 }
 
 // Added automatically by a large-scale-change
