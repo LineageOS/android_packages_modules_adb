@@ -72,7 +72,11 @@ void adb_server_cleanup() {
     //   3. usb_cleanup, to tear down the USB stack.
     close_smartsockets();
     kick_all_transports();
-    usb_cleanup();
+    if (libadbusbconnection::is_enabled()) {
+        libadbusbconnection::cleanup();
+    } else {
+        usb_cleanup();
+    }
 }
 
 static void intentionally_leak() {
