@@ -20,10 +20,10 @@
 
 #include "adb_mdns.h"
 #include "adb_trace.h"
+#include "mdnsd_client.h"
 #include "sysdeps.h"
 
-#include <dns_sd.h>
-#include <endian.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -50,7 +50,7 @@ using namespace std::chrono_literals;
 // they were issued. As a result, there are no mutex to protect the datastructures.
 
 // Bonjour handles for registered services.
-static DNSServiceRef mdns_refs[kNumADBDNSServices];
+static AdbMdnsdService* mdns_refs[kNumADBDNSServices] = {nullptr, nullptr, nullptr};
 
 // Depending on how adbd registers services (mdnsd vs NsdManager), the operation can be
 // performed right away (mdnsd) or later when the framework starts (NsdManager).
@@ -107,18 +107,6 @@ static std::string ReadDeviceGuid() {
     return guid;
 }
 
-static void mdns_callback(DNSServiceRef /*ref*/,
-                          DNSServiceFlags /*flags*/,
-                          DNSServiceErrorType errorCode,
-                          const char* /*name*/,
-                          const char* /*regtype*/,
-                          const char* /*domain*/,
-                          void* /*context*/) {
-    if (errorCode != kDNSServiceErr_NoError) {
-        LOG(ERROR) << "Encountered mDNS registration error (" << errorCode << ").";
-    }
-}
-
 static std::vector<char> buildTxtRecord() {
     std::map<std::string, std::string> attributes;
     attributes["v"] = std::to_string(ADB_SECURE_SERVICE_VERSION);
@@ -148,15 +136,20 @@ static void register_mdns_service(int index, int port, const std::string& servic
         return;
     }
 
-    auto txtRecord = buildTxtRecord();
-    auto error = DNSServiceRegister(
-            &mdns_refs[index], 0, 0, service_name.c_str(), kADBDNSServices[index], nullptr, nullptr,
-            htobe16((uint16_t)port), (uint16_t)txtRecord.size(),
-            txtRecord.empty() ? nullptr : txtRecord.data(), mdns_callback, nullptr);
+    LOG(INFO) << "Registering mDNS service " << service_name << " via native UDS client";
 
-    if (error != kDNSServiceErr_NoError) {
+    auto txtRecord = buildTxtRecord();
+
+    mdns_refs[index] = new AdbMdnsdService();
+    auto error = mdns_refs[index]->Register(service_name, kADBDNSServices[index], (uint16_t)port,
+                                            (uint16_t)txtRecord.size(),
+                                            txtRecord.empty() ? nullptr : txtRecord.data());
+
+    if (error != AdbMdnsdErrorCode::kNoError) {
         LOG(ERROR) << "Could not register mDNS service " << kADBDNSServices[index] << ", error ("
-                   << error << ").";
+                   << static_cast<int>(error) << ").";
+        delete mdns_refs[index];
+        mdns_refs[index] = nullptr;
     } else {
         DLOG(MDNS) << "adbd mDNS service " << kADBDNSServices[index] << " registered";
     }
@@ -168,7 +161,8 @@ static void unregister_mdns_service(int index) {
         return;
     }
 
-    DNSServiceRefDeallocate(mdns_refs[index]);
+    mdns_refs[index]->Unregister();
+    delete mdns_refs[index];
     mdns_refs[index] = nullptr;
 }
 
@@ -215,6 +209,13 @@ class MdnsWorkerThread {
 
     void EnsureMdnsdStarted() {
 #if defined(__ANDROID__)
+        // Since API 37, tcp and tls services are registered via the framework using NsdManager
+        // Thus, the legacy mdnsd service is no longer needed.
+        if (__builtin_available(android 37, *)) {
+            if (com_android_adbdauth_flags_use_tls_lifecycle()) {
+                return;
+            }
+        }
         if (android::base::GetProperty("init.svc.mdnsd", "") == "running") {
             return;
         }
