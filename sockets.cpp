@@ -91,7 +91,7 @@ void install_local_socket(asocket* s) {
 
 void remove_socket(asocket* s) {
     std::lock_guard<std::recursive_mutex> lock(local_socket_list_lock);
-    for (auto list : { &local_socket_list, &local_socket_closing_list }) {
+    for (auto list : {&local_socket_list, &local_socket_closing_list}) {
         list->erase(std::remove_if(list->begin(), list->end(), [s](asocket* x) { return x == s; }),
                     list->end());
     }
@@ -145,12 +145,20 @@ static SocketFlushResult local_socket_flush_incoming(asocket* s) {
     bool fd_full = !s->packet_queue.empty() && !s->has_write_error;
     if (s->transport && s->peer) {
         if (s->available_send_bytes.has_value()) {
-            // Deferred acks are available.
-            send_ready(s->id, s->peer->id, s->transport, bytes_flushed);
+            // Deferred acks are available. In this mode, packet_queue can contain any number of
+            // A_WRTE payloads. But A_OKAY is used to communicate back the "send window" size. If
+            // no bytes were flushed, the window did not change and there is no need to send A_OKAY.
+            // The sender will keep on sending even without receiving an A_OKAY.
+            if (bytes_flushed > 0) {
+                send_ready(s->id, s->peer->id, s->transport, bytes_flushed);
+            }
         } else {
-            // Deferred acks aren't available, we should ask for more data as long as we have less
-            // than a full packet left in our queue.
-            if (bytes_flushed != 0 && s->packet_queue.size() < MAX_PAYLOAD) {
+            // Legacy mode (deferred acks aren't available): The legacy protocol relies on
+            // a strict 1-to-1 A_WRTE to A_OKAY ratio. In this mode, the `packet_queue` holds
+            // the incoming A_WRTE payload (and only one). By waiting for the queue to fully
+            // empty before sending the A_OKAY, we prevent spamming multiple acks for partial
+            // writes of a single packet.
+            if (bytes_flushed > 0 && s->packet_queue.empty()) {
                 send_ready(s->id, s->peer->id, s->transport, 0);
             }
         }
@@ -306,7 +314,8 @@ static void deferred_close(unique_fd fd) {
                 // There's potentially more data to read.
                 auto duration = std::chrono::steady_clock::now() - socket_info->begin;
                 if (duration > 1s) {
-                    LOG(WARNING) << "timeout expired while reading data after flushing socket, closing";
+                    LOG(WARNING)
+                            << "timeout expired while reading data after flushing socket, closing";
                 } else {
                     return;
                 }
@@ -376,7 +385,7 @@ static void local_socket_close(asocket* s) {
     }
 
     /* otherwise, put on the closing list
-    */
+     */
     DLOG(SOCKETS) << android::base::StringPrintf("LS(%d): closing", s->id);
     s->closing = true;
     fdevent_del(s->fde, FDE_READ);
