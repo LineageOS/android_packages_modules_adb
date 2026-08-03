@@ -45,6 +45,7 @@
 #include "adb_trace.h"
 #include "adb_usb_interface.h"
 #include "client/adbusb/adb_usb_connection.h"
+#include "client/adbusb/adb_usb_descriptors.h"
 #include "client/usb.h"
 #include "transport.h"
 #include "types.h"
@@ -204,22 +205,11 @@ static std::vector<uint8_t> get_string_descriptor_bytes(WINUSB_INTERFACE_HANDLE 
 static std::vector<USHORT> get_supported_languages(WINUSB_INTERFACE_HANDLE winusb_handle) {
     auto buffer = get_string_descriptor_bytes(winusb_handle, 0, kDescriptorRequest);
 
-    if (buffer.size() < 4) {
-        DLOG(USB) << "Failed to get supported languages: descriptor too small (size: "
-                  << buffer.size() << ")";
-        return {};
-    }
-
-    PUSB_STRING_DESCRIPTOR string_desc = (PUSB_STRING_DESCRIPTOR)buffer.data();
-    constexpr size_t header_size = sizeof(USB_COMMON_DESCRIPTOR);
-    int num_langs = (string_desc->bLength - header_size) / sizeof(USHORT);
-    USHORT* lang_ptr = (USHORT*)string_desc->bString;
-    return std::vector<USHORT>(lang_ptr, lang_ptr + num_langs);
+    return libadbusbconnection::ParseUsbSupportedLanguages(buffer.data(), buffer.size());
 }
 
 // To retrieve the theoretical maximum speed supported by the device, we just rely on the
-// BOS descriptors capabilities. If we see SS+, that means 10000. If we see SS, that means 5000.
-// We fall back to USB2 speed (480). Zero means we failed to retrieve the speed.
+// BOS descriptors capabilities.
 static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     USB_BOS_DESCRIPTOR bosHeader = {0};
     ULONG transferred = 0;
@@ -228,7 +218,7 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     if (!WinUsb_GetDescriptor(hInterface, USB_BOS_DESCRIPTOR_TYPE, 0, 0, (PUCHAR)&bosHeader,
                               sizeof(bosHeader), &transferred)) {
         DLOG(USB) << "Failed to get BOS header. Error: " << GetLastErrorString();
-        return 0;
+        return libadbusbconnection::kSpeedHighMbps;
     }
 
     // Read the entire BOS block
@@ -236,57 +226,10 @@ static uint64_t GetMaxSpeed(WINUSB_INTERFACE_HANDLE hInterface) {
     if (!WinUsb_GetDescriptor(hInterface, USB_BOS_DESCRIPTOR_TYPE, 0, 0, bosBuffer.data(),
                               (ULONG)bosBuffer.size(), &transferred)) {
         DLOG(USB) << "Failed to get full BOS descriptor. Error: " << GetLastErrorString();
-        return 0;
+        return libadbusbconnection::kSpeedHighMbps;
     }
 
-    // TODO: Move this parsing to OS agnostic layer and add unit tests for it. This is not
-    // done now to reduce the volume of code to review. This code is also not resilient to
-    // malformed BOS descriptors but is enough to get us started.
-
-    // Parse the descriptors
-    uint8_t* ptr = bosBuffer.data();
-    uint8_t* end = ptr + transferred;
-
-    if (transferred < sizeof(USB_BOS_DESCRIPTOR)) {
-        DLOG(USB) << "BOS descriptor too small. Malformed.";
-        return 480;
-    }
-
-    // Skip the BOS header itself
-    ptr += sizeof(USB_BOS_DESCRIPTOR);
-
-    while (ptr < end) {
-        size_t remaining_data = static_cast<size_t>(end - ptr);
-
-        if (remaining_data < sizeof(USB_COMMON_DESCRIPTOR)) {
-            DLOG(USB) << "BOS descriptor parsing reached end prematurely. Breaking";
-            break;
-        }
-
-        PUSB_DEVICE_CAPABILITY_DESCRIPTOR cap = (PUSB_DEVICE_CAPABILITY_DESCRIPTOR)ptr;
-
-        if (cap->bLength == 0) {
-            DLOG(USB) << "Received BOS capability descriptor with length 0. This is malformed. "
-                         "Breaking";
-            break;
-        }
-
-        if (cap->bLength > remaining_data) {
-            DLOG(USB) << "BOS capability descriptor length overflow. This is malformed. Breaking";
-            break;
-        }
-
-        if (cap->bDescriptorType == USB_DEVICE_CAPABILITY_DESCRIPTOR_TYPE && cap->bLength >= 3) {
-            if (cap->bDevCapabilityType == USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_USB) {
-                return 10000;
-            } else if (cap->bDevCapabilityType == USB_DEVICE_CAPABILITY_SUPERSPEED_USB) {
-                return 5000;
-            }
-        }
-        ptr += cap->bLength;  // Move to next descriptor
-    }
-
-    return 0;
+    return libadbusbconnection::CalculateMaxSpeedFromBos(bosBuffer.data(), transferred);
 }
 
 // Return a string descriptor for the given index. If the index is 0, return an empty string.
@@ -305,15 +248,7 @@ static std::string get_string_descriptor(WINUSB_INTERFACE_HANDLE winusb_handle,
         }
     }
 
-    if (buffer.size() <= 2) {
-        DLOG(USB) << "Failed to get valid string descriptor for index " << (int)index;
-        return "";
-    }
-
-    PUSB_STRING_DESCRIPTOR string_desc = (PUSB_STRING_DESCRIPTOR)buffer.data();
-    constexpr size_t header_size = sizeof(USB_COMMON_DESCRIPTOR);
-    int len = (string_desc->bLength - header_size) / sizeof(WCHAR);
-    return WideToUTF8(string_desc->bString, len);
+    return libadbusbconnection::ParseUsbStringDescriptor(buffer.data(), buffer.size());
 }
 
 int WindowsAdbUsbConnection::Write(const void* data, int len) {
@@ -345,7 +280,7 @@ int WindowsAdbUsbConnection::Read(void* data, int len) {
 }
 
 void WindowsAdbUsbConnection::Reset() {
-    DLOG(USB) << "Resetting USB device" << device_path_;
+    DLOG(USB) << "Resetting USB device " << device_path_;
     Kick();
 }
 
@@ -572,22 +507,6 @@ static WINUSB_INTERFACE_HANDLE GetAssociatedWinUsbHandle(WINUSB_INTERFACE_HANDLE
     return nullptr;
 }
 
-// Windows can send multiple DBT_DEVICEARRIVAL events for the exact same USB interface during
-// complex hardware enumerations. If we don't deduplicate them here, we will enqueue multiple
-// identical atransport objects onto the fdevent loop, causing transient duplicate device
-// errors.
-static bool is_known_device(const std::string& serial) {
-    bool already_exists = false;
-    iterate_transports([&](const atransport* t) {
-        if (t->serial_name() == serial) {
-            already_exists = true;
-            return false;
-        }
-        return true;
-    });
-    return already_exists;
-}
-
 static void process_usb_device(const std::string& device_path) {
     DLOG(USB) << "Processing USB device: " << device_path;
 
@@ -629,7 +548,7 @@ static void process_usb_device(const std::string& device_path) {
         WLOG(USB) << "Device with empty serial number is unexpected: " << device_path;
     }
 
-    if (is_known_device(serial)) {
+    if (libadbusbconnection::is_known_device(serial)) {
         DLOG(USB) << "Ignoring known device with serial: " << serial;
         return;
     }

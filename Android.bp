@@ -260,6 +260,7 @@ cc_library_host_static {
         "client/blame_kill.cpp",
         "client/adbmdns/adbmdns.cpp",
         "client/adbusb/adb_usb_connection.cpp",
+        "client/adbusb/adb_usb_descriptors.cpp",
         "client/auth.cpp",
         "client/adb_wifi.cpp",
         "client/detach.cpp",

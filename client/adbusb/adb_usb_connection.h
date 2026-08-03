@@ -74,4 +74,7 @@ class AdbUsbConnection : public BlockingConnection {
 namespace libadbusbconnection {
 bool is_enabled();
 void init();
+void cleanup();
+bool is_known_device(const std::string& serial);
+
 }  // namespace libadbusbconnection
