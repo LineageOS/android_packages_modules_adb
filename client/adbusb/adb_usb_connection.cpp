@@ -101,8 +101,29 @@ uint64_t AdbUsbConnection::MaxSpeedMbps() {
 
 namespace libadbusbconnection {
 
+void cleanup() {
+    DLOG(USB) << "libadbusbconnection::cleanup";
+    close_usb_devices();
+}
+
+// The OS can send multiple discovery events for the exact same USB interface during
+// complex hardware enumerations. If we don't deduplicate them here, we will enqueue multiple
+// identical atransport objects onto the fdevent loop, causing transient duplicate device
+// errors.
+bool is_known_device(const std::string& serial) {
+    bool already_exists = false;
+    iterate_transports([&](const atransport* t) {
+        if (t->serial_name() == serial) {
+            already_exists = true;
+            return false;
+        }
+        return true;
+    });
+    return already_exists;
+}
+
 bool is_enabled() {
-#ifdef _WIN32
+#if !defined(__linux__)
     const char* legacy_env = getenv("ADB_USB_LEGACY");
     if (legacy_env && strcmp(legacy_env, "1") == 0) {
         return false;
