@@ -62,6 +62,8 @@ void adbd_mdns_init(AdbdAuthContext* ctx) {
     auth_ctx = ctx;
 }
 
+static constexpr char kAdbWifiGuidProp[] = "persist.adb.wifi.guid";
+
 static std::string RandomAlphaNumString(size_t len) {
     std::string ret;
     std::random_device rd;
@@ -97,12 +99,15 @@ static std::string GenerateDeviceGuid() {
     return guid;
 }
 
-static std::string ReadDeviceGuid() {
-    std::string guid = android::base::GetProperty("persist.adb.wifi.guid", "");
+std::string ReadDeviceGuid() {
+    static std::mutex guid_mutex [[clang::no_destroy]];
+    std::lock_guard<std::mutex> lock(guid_mutex);
+
+    std::string guid = android::base::GetProperty(kAdbWifiGuidProp, "");
     if (guid.empty()) {
         guid = GenerateDeviceGuid();
         CHECK(!guid.empty());
-        android::base::SetProperty("persist.adb.wifi.guid", guid);
+        android::base::SetProperty(kAdbWifiGuidProp, guid);
     }
     return guid;
 }

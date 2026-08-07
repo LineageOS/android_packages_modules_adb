@@ -591,6 +591,7 @@ cc_library_static {
     generated_headers: ["platform_tools_version"],
 
     static_libs: [
+        "libadbd_auth_proto",
         "libdiagnose_usb",
     ],
 
@@ -679,6 +680,7 @@ cc_library {
 
     static_libs: [
         "libadbconnection_server",
+        "libadbd_auth_proto",
         "libadbd_core",
         "libbrotli",
         "libdiagnose_usb",
@@ -829,6 +831,7 @@ cc_defaults {
         "libadb_protos",
         "libadbd",
         "libadbd_services",
+        "libadbd_auth_proto",
         "libasyncio",
         "libcap",
         "liblz4",
@@ -939,6 +942,7 @@ cc_binary {
 ADBD_TEST_LIBS = [
     "libadbd",
     "libadbd_auth",
+    "libadbd_auth_proto",
     "libbase",
     "libusb",
     "libgmock",
@@ -987,6 +991,9 @@ cc_test {
             ],
             static_libs: [
                 "android_adbdauth_flags_cc_lib",
+                "adbd_flags_c_lib",
+                "server_configurable_flags",
+                "libaconfig_storage_read_api_cc",
             ],
         },
     },
