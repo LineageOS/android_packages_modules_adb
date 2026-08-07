@@ -30,6 +30,7 @@
 #include <adb/crypto/rsa_2048_key.h>
 #include <adb/tls/adb_ca_list.h>
 #include <adbd_auth.h>
+#include <adbd_auth.pb.h>
 #include <android-base/file.h>
 #include <android-base/strings.h>
 #include <crypto_utils/android_pubkey.h>
@@ -44,6 +45,7 @@
 #include "daemon/adbd_wifi.h"
 #include "daemon/mdns.h"
 #include "fdevent/fdevent.h"
+#include "services.h"
 #include "transport.h"
 #include "types.h"
 
@@ -454,4 +456,29 @@ void adbd_auth_tls_handshake(atransport* t) {
             }
         });
     }).detach();
+}
+
+uint64_t send_message_to_framework(adb::proto::AdbdToFrameworkMessage& packet) {
+    if (!auth_ctx) {
+        LOG(WARNING) << "auth_ctx is null, dropping message passed to framework";
+        return 0;
+    }
+
+    static std::atomic<uint64_t> next_id(1);
+    uint64_t id = next_id.fetch_add(1);
+    packet.set_id(id);
+
+    std::string payload;
+    if (!packet.SerializeToString(&payload)) {
+        LOG(ERROR) << "Failed to serialize AdbdToFrameworkMessage";
+        return 0;
+    }
+
+    if (__builtin_available(android 38, *)) {
+        adbd_auth_send_message(auth_ctx, reinterpret_cast<const uint8_t*>(payload.data()),
+                               payload.size());
+        return id;
+    }
+    LOG(WARNING) << "adbd_auth_send_message API not available, dropping message";
+    return 0;
 }
