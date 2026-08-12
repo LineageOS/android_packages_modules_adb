@@ -629,7 +629,6 @@ cc_library_static {
                 "adbd_flags_c_lib",
             ],
             static_libs: [
-                "android_adbdauth_flags_cc_lib",
             ],
         },
         recovery: {
@@ -719,7 +718,6 @@ cc_library {
                 "libselinux",
             ],
             static_libs: [
-                "android_adbdauth_flags_cc_lib",
             ],
         },
         recovery: {
@@ -849,7 +847,6 @@ cc_binary {
     target: {
         android: {
             static_libs: [
-                "android_adbdauth_flags_cc_lib",
             ],
             shared_libs: [
                 "adbd_flags_c_lib",
@@ -866,7 +863,6 @@ cc_binary {
     target: {
         android: {
             static_libs: [
-                "android_adbdauth_flags_cc_lib",
             ],
         },
     },
@@ -990,7 +986,6 @@ cc_test {
                 "daemon/property_monitor_test.cpp",
             ],
             static_libs: [
-                "android_adbdauth_flags_cc_lib",
                 "adbd_flags_c_lib",
                 "server_configurable_flags",
                 "libaconfig_storage_read_api_cc",

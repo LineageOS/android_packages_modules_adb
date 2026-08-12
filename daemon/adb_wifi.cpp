@@ -24,7 +24,6 @@
 #include <optional>
 
 #include <android-base/properties.h>
-#include <com_android_adbdauth_flags.h>
 
 #include "adb.h"
 #include "adbd_wifi.h"
@@ -174,12 +173,10 @@ static void start_wifi_enabled_observer() {
 }  // namespace
 
 static void adbd_send_tls_server_port(uint16_t port) {
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
-            LOG(INFO) << "Sending TLS port to framework via adbdauth'" << port << "'";
-            adbd_auth_send_tls_server_port(auth_ctx, port);
-            return;
-        }
+    if (__builtin_available(android 37, *)) {
+        LOG(INFO) << "Sending TLS port to framework via adbdauth'" << port << "'";
+        adbd_auth_send_tls_server_port(auth_ctx, port);
+        return;
     }
 
     // Fallback to legacy system property
@@ -224,11 +221,9 @@ void disable_wifi_debugging() {
 
 void adbd_wifi_init(AdbdAuthContext* ctx) {
     auth_ctx = ctx;
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
-            LOG(INFO) << "wifi_init: Expecting lifecycle message over adbdauth";
-            return;
-        }
+    if (__builtin_available(android 37, *)) {
+        LOG(INFO) << "wifi_init: Expecting lifecycle message over adbdauth";
+        return;
     }
 
     // Fallback to legacy property observer to detect when start/stop adb wifi is requested

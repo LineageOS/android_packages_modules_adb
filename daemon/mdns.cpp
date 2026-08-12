@@ -41,7 +41,6 @@
 #include <android-base/logging.h>
 #include <android-base/properties.h>
 #include <android-base/thread_annotations.h>
-#include <com_android_adbdauth_flags.h>
 
 using namespace std::chrono_literals;
 
@@ -217,9 +216,7 @@ class MdnsWorkerThread {
         // Since API 37, tcp and tls services are registered via the framework using NsdManager
         // Thus, the legacy mdnsd service is no longer needed.
         if (__builtin_available(android 37, *)) {
-            if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-                return;
-            }
+            return;
         }
         if (android::base::GetProperty("init.svc.mdnsd", "") == "running") {
             return;
@@ -265,13 +262,12 @@ void register_adb_tcp_service(int tcp_port) {
     // We will need to "remember" what tcp port was registered. We save it here.
     adb_wifi_tcp_port = tcp_port;
 
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        // Framework registration is only supported on Android 37+.
-        // For older SDKs, fallback to mdnsd immediately.
-        if (__builtin_available(android 37, *)) {
-            return;
-        }
+    // Framework registration is only supported on Android 37+.
+    // For older SDKs, fallback to mdnsd immediately.
+    if (__builtin_available(android 37, *)) {
+        return;
     }
+
     MdnsWorkerThread::Get().AddTask([tcp_port] {
         std::string hostname = ReadDeviceGuid();
         DLOG(MDNS) << "Registering tcp service on port: " << tcp_port;
@@ -286,13 +282,13 @@ void register_adb_tls_service(int tls_port) {
         return;
     }
 
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
+    if (__builtin_available(android 37, *)) {
             LOG(INFO) << "Registering TLS with framework '" << service_name << "'";
             adbd_auth_register_service(auth_ctx, service_name.c_str(),
                                        kADBDNSServices[kADBSecureConnectServiceRefIndex], tls_port);
             return;
-        }
+
+
     }
 
     // Fallback to registering with mdnsd
@@ -309,12 +305,10 @@ void unregister_adb_tls_service() {
         return;
     }
 
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
+    if (__builtin_available(android 37, *)) {
             adbd_auth_unregister_service(auth_ctx, service_name.c_str(),
                                          kADBDNSServices[kADBSecureConnectServiceRefIndex]);
             return;
-        }
     }
 
     // Fallback to unregistering with mdnsd
@@ -325,7 +319,7 @@ void unregister_adb_tls_service() {
 }
 
 void on_framework_connected() {
-    if (com_android_adbdauth_flags_use_tls_lifecycle() && adb_wifi_tcp_port != 0) {
+    if (adb_wifi_tcp_port != 0) {
         // This callback runs on adbd_auth thread. Since we are calling back into it, it is a good
         // idea to run on the mdns thread in order to avoid deadlocks.
         MdnsWorkerThread::Get().AddTask([] {
