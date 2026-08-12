@@ -584,6 +584,8 @@ cc_library_static {
         "daemon/jdwp_service.cpp",
         "daemon/logging.cpp",
         "daemon/mdns.cpp",
+        "daemon/mdns_pre37.cpp",
+        "daemon/adb_wifi_pre37.cpp",
         "daemon/mdnsd_client.cpp",
         "daemon/transport_socket_server.cpp",
     ],
