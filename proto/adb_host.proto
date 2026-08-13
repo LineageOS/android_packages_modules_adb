@@ -61,6 +61,8 @@ message Devices {
     repeated Device device = 1;
 }
 
+// If you modify AdbServerStatus, you need to update studio_stats.proto as well.
+// LINT.IfChange(AdbServerStatus)
 message AdbServerStatus {
     enum UsbBackend {
         UNKNOWN_USB = 0;
@@ -95,6 +97,7 @@ message AdbServerStatus {
      optional string keystore_path = 13;
      optional string known_hosts_path = 14;
 }
+// LINT.ThenChange()
 
 message MdnsServices {
     repeated ServiceAdbTcp tcp = 1;
