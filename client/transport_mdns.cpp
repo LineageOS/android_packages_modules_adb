@@ -77,7 +77,7 @@ void AttemptAutoConnect(const std::reference_wrapper<const ServiceInfo> info) {
 
     // Don't try to auto-connect if not in the keystore.
     if (*index == kADBSecureConnectServiceRefIndex &&
-        !known_wifi_hosts_file.IsKnownHost(info.get().instance)) {
+        !GetKnownWifiHostsFile().IsKnownHost(info.get().instance)) {
         DLOG(MDNS) << "instance_name=" << info.get().instance << " not in keystore";
         return;
     }
@@ -86,7 +86,7 @@ void AttemptAutoConnect(const std::reference_wrapper<const ServiceInfo> info) {
 }
 
 bool ConnectAdbSecureDevice(const ServiceInfo& info) {
-    if (!known_wifi_hosts_file.IsKnownHost(info.instance)) {
+    if (!GetKnownWifiHostsFile().IsKnownHost(info.instance)) {
         DLOG(MDNS) << "serviceName=" << info.instance << " not in keystore";
         return false;
     }
