@@ -259,7 +259,7 @@ static void wait_service(unique_fd fd, std::string serial, TransportId transport
 
 static void list_mdns_known_hosts(const unique_fd& fd) {
     std::string response;
-    android::base::ReadFileToString(known_wifi_hosts_file.KeyStorePath(), &response);
+    android::base::ReadFileToString(GetKnownWifiHostsFile().KeyStorePath(), &response);
     SendProtocolString(fd.get(), response);
 }
 
