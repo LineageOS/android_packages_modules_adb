@@ -27,9 +27,6 @@
 static bool is_adb_device(libusb_device* device) {
     libusb_device_descriptor device_desc;
     libusb_get_device_descriptor(device, &device_desc);
-    if (device_desc.bDeviceClass != LIBUSB_CLASS_PER_INTERFACE) {
-        return false;
-    }
 
     libusb_config_descriptor* config_desc;
     int rc = libusb_get_active_config_descriptor(device, &config_desc);
@@ -156,6 +153,17 @@ static void check_ms_os_desc_v1(libusb_device_handle* device_handle, const std::
     errx(1, "failed to find v1 MS OS descriptor specifying WinUSB for device %s", serial.c_str());
 }
 
+// Microsoft GUID wire format: first three groups are little-endian,
+// last two groups are big-endian. This is the same as Windows GUID struct
+// (https://learn.microsoft.com/en-us/windows/win32/api/guiddef/ns-guiddef-guid).
+struct __attribute__((packed)) ms_guid {
+    uint32_t data1;
+    uint16_t data2;
+    uint16_t data3;
+    uint8_t data4[8];
+};
+static_assert(sizeof(ms_guid) == 16);
+
 static void check_ms_os_desc_v2(libusb_device_handle* device_handle, const std::string& serial) {
     libusb_bos_descriptor* bos;
     int rc = libusb_get_bos_descriptor(device_handle, &bos);
@@ -171,32 +179,44 @@ static void check_ms_os_desc_v2(libusb_device_handle* device_handle, const std::
             errx(1, "invalid BOS descriptor type: %d", desc->bDescriptorType);
         }
 
-        if (desc->bDevCapabilityType != 0x05 /* PLATFORM */) {
+        if (desc->bDevCapabilityType != LIBUSB_BT_PLATFORM_DESCRIPTOR) {
             fprintf(stderr, "skipping non-platform dev capability: %#02x\n",
                     desc->bDevCapabilityType);
             continue;
         }
 
-        if (desc->bLength < sizeof(*desc) + 16) {
-            errx(1, "received device capability descriptor not long enough to contain a UUID?");
+        // Get the platform descriptor from the BOS Device Capability descriptor.
+        libusb_platform_descriptor* platform_desc;
+        rc = libusb_get_platform_descriptor(nullptr, desc, &platform_desc);
+        if (rc != 0) {
+            errx(1, "failed to parse platform descriptor: %s", libusb_error_name(rc));
         }
 
-        char uuid[16];
-        memcpy(uuid, desc->dev_capability_data, 16);
+        // MS OS 2.0 descriptor platform capability UUID
+        // {D8DD60DF-4589-4CC7-9CD2-659D9E648A9F}
+        // https://download.microsoft.com/download/3/5/6/3563ED4A-F318-4B66-A181-AB1D8F6FD42D/MS_OS_2_0_desc.docx
+        constexpr ms_guid ms_os_uuid = {.data1 = 0xD8DD60DF,
+                                        .data2 = 0x4589,
+                                        .data3 = 0x4CC7,
+                                        .data4 = {0x9C, 0xD2, 0x65, 0x9D, 0x9E, 0x64, 0x8A, 0x9F}};
 
-        constexpr uint8_t ms_os_uuid[16] = {0xD8, 0xDD, 0x60, 0xDF, 0x45, 0x89, 0x4C, 0xC7,
-                                            0x9C, 0xD2, 0x65, 0x9D, 0x9E, 0x64, 0x8A, 0x9F};
-        if (memcmp(uuid, ms_os_uuid, 16) != 0) {
+        const ms_guid* desc_uuid =
+                reinterpret_cast<const ms_guid*>(platform_desc->PlatformCapabilityUUID);
+
+        if (memcmp(desc_uuid, &ms_os_uuid, sizeof(ms_guid)) != 0) {
             fprintf(stderr, "skipping unknown UUID\n");
+            libusb_free_platform_descriptor(platform_desc);
             continue;
         }
 
-        size_t data_length = desc->bLength - sizeof(*desc) - 16;
-        fprintf(stderr, "found MS OS 2.0 descriptor, length = %zu\n", data_length);
+        fprintf(stderr, "found MS OS 2.0 descriptor for device %s\n", serial.c_str());
 
         // Linux does not appear to support MS OS 2.0 Descriptors.
         // TODO: If and when it does, verify that we're emitting them properly.
+        libusb_free_platform_descriptor(platform_desc);
     }
+
+    libusb_free_bos_descriptor(bos);
 }
 
 int main(int argc, char** argv) {
@@ -253,6 +273,7 @@ int main(int argc, char** argv) {
         // http://download.microsoft.com/download/3/5/6/3563ED4A-F318-4B66-A181-AB1D8F6FD42D/MS_OS_2_0_desc.docx
         fprintf(stderr, "fetching v2 OS descriptor from device %s\n", serial->c_str());
         check_ms_os_desc_v2(device_handle, *serial);
+        fprintf(stderr, "found v2 OS descriptor for device %s\n", serial->c_str());
 
         found = true;
     }

@@ -26,10 +26,6 @@
 #include "selinux/android.h"
 #endif
 
-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
-#include <com_android_tradeinmode_flags.h>
-#endif
-
 static bool in_tradeinmode = false;
 static constexpr char kTradeInModeProp[] = "persist.adb.tradeinmode";
 
@@ -42,9 +38,6 @@ enum TradeInModeState {
 
 bool should_enter_tradeinmode() {
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
-    if (!com_android_tradeinmode_flags_enable_trade_in_mode()) {
-        return false;
-    }
     return android::base::GetIntProperty(kTradeInModeProp, static_cast<int>(TIM_UNSET)) ==
            static_cast<int>(TIM_FOYER);
 #else

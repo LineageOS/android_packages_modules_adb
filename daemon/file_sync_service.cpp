@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SYNC
-
 #include "daemon/file_sync_service.h"
 
 #include "sysdeps.h"
@@ -263,7 +261,7 @@ static bool do_list_v2(int s, const char* path) {
 #pragma GCC poison SendFail
 
 static bool SendSyncFail(borrowed_fd fd, const std::string& reason) {
-    D("sync: failure: %s", reason.c_str());
+    DLOG(SYNC) << android::base::StringPrintf("sync: failure: %s", reason.c_str());
 
     syncmsg msg;
     msg.data.id = ID_FAIL;
@@ -403,7 +401,7 @@ static bool handle_send_file(borrowed_fd s, const char* path, uint32_t* timestam
         int rc = posix_fadvise(fd.get(), 0, 0,
                                POSIX_FADV_SEQUENTIAL | POSIX_FADV_NOREUSE | POSIX_FADV_WILLNEED);
         if (rc != 0) {
-            D("[ Failed to fadvise: %s ]", strerror(rc));
+            DLOG(SYNC) << android::base::StringPrintf("[ Failed to fadvise: %s ]", strerror(rc));
         }
     }
 
@@ -436,13 +434,15 @@ fail:
             char id[5];
             memcpy(id, &msg.data.id, sizeof(msg.data.id));
             id[4] = '\0';
-            D("handle_send_fail received unexpected id '%s' during failure", id);
+            DLOG(SYNC) << android::base::StringPrintf(
+                    "handle_send_fail received unexpected id '%s' during failure", id);
             break;
         }
 
         if (msg.data.size > buffer.size()) {
-            D("handle_send_fail received oversized packet of length '%u' during failure",
-              msg.data.size);
+            DLOG(SYNC) << android::base::StringPrintf(
+                    "handle_send_fail received oversized packet of length '%u' during failure",
+                    msg.data.size);
             break;
         }
 
@@ -644,7 +644,7 @@ static bool recv_impl(borrowed_fd s, const char* path, CompressionType compressi
 
     int rc = posix_fadvise(fd.get(), 0, 0, POSIX_FADV_SEQUENTIAL | POSIX_FADV_NOREUSE);
     if (rc != 0) {
-        D("[ Failed to fadvise: %s ]", strerror(rc));
+        DLOG(SYNC) << android::base::StringPrintf("[ Failed to fadvise: %s ]", strerror(rc));
     }
 
     syncmsg msg;
@@ -801,7 +801,7 @@ static const char* sync_id_to_name(uint32_t id) {
 }
 
 static bool handle_sync_command(int fd, std::vector<char>& buffer) {
-    D("sync: waiting for request");
+    DLOG(SYNC) << "sync: waiting for request";
 
     SyncRequest request;
     if (!ReadFdExactly(fd, &request, sizeof(request))) {
@@ -822,7 +822,7 @@ static bool handle_sync_command(int fd, std::vector<char>& buffer) {
 
     std::string id_name = sync_id_to_name(request.id);
 
-    D("sync: %s('%s')", id_name.c_str(), name);
+    DLOG(SYNC) << android::base::StringPrintf("sync: %s('%s')", id_name.c_str(), name);
     switch (request.id) {
         case ID_LSTAT_V1:
             if (!do_lstat_v1(fd, name)) return false;
@@ -865,5 +865,5 @@ void file_sync_service(unique_fd fd) {
     while (handle_sync_command(fd.get(), buffer)) {
     }
 
-    D("sync: done");
+    DLOG(SYNC) << "sync: done";
 }

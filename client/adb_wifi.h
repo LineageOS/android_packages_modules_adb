@@ -51,4 +51,4 @@ class KnownWifiHostsFile {
     adb::proto::AdbKnownHosts Load();
 };
 
-extern KnownWifiHostsFile known_wifi_hosts_file;
+KnownWifiHostsFile& GetKnownWifiHostsFile();

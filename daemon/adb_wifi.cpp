@@ -23,12 +23,10 @@
 #include <unistd.h>
 #include <optional>
 
-#include <android-base/properties.h>
-#include <com_android_adbdauth_flags.h>
-
 #include "adb.h"
 #include "adbd_wifi.h"
 #include "daemon/mdns.h"
+#include "daemon/mdns_pre37.h"
 #include "sysdeps.h"
 #include "transport.h"
 
@@ -148,43 +146,16 @@ void TlsServer::OnFdEvent(int fd, unsigned ev) {
 
 TlsServer* sTlsServer = nullptr;
 
-const char kWifiEnabledProp[] = "persist.adb.tls_server.enable";
 
-// Pre API 37 control ADB Wifi TLSServer by toggling kWifiEnabledProp property
-static void start_wifi_enabled_observer() {
-    LOG(INFO) << "wifi_init: Starting property observer thread";
-    std::thread([]() {
-        bool wifi_enabled = false;
-        while (true) {
-            std::string toggled_val = wifi_enabled ? "0" : "1";
-            LOG(INFO) << "Waiting for " << kWifiEnabledProp << "=" << toggled_val;
-
-            if (WaitForProperty(kWifiEnabledProp, toggled_val)) {
-                wifi_enabled = !wifi_enabled;
-                LOG(INFO) << kWifiEnabledProp << " changed to " << toggled_val;
-                if (wifi_enabled) {
-                    enable_wifi_debugging();
-                } else {
-                    disable_wifi_debugging();
-                }
-            }
-        }
-    }).detach();
-}
 }  // namespace
 
 static void adbd_send_tls_server_port(uint16_t port) {
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
-            LOG(INFO) << "Sending TLS port to framework via adbdauth'" << port << "'";
-            adbd_auth_send_tls_server_port(auth_ctx, port);
-            return;
-        }
+    if (__builtin_available(android 37, *)) {
+        LOG(INFO) << "Sending TLS port to framework via adbdauth '" << port << "'";
+        adbd_auth_send_tls_server_port(auth_ctx, port);
+        return;
     }
-
-    // Fallback to legacy system property
-    LOG(INFO) << "Sending TLS port to framework via system property '" << port << "'";
-    SetProperty("service.adb.tls.port", std::to_string(port));
+    send_tls_server_port_pre37(port);
 }
 
 void enable_wifi_debugging() {
@@ -224,15 +195,11 @@ void disable_wifi_debugging() {
 
 void adbd_wifi_init(AdbdAuthContext* ctx) {
     auth_ctx = ctx;
-    if (com_android_adbdauth_flags_use_tls_lifecycle()) {
-        if (__builtin_available(android 37, *)) {
-            LOG(INFO) << "wifi_init: Expecting lifecycle message over adbdauth";
-            return;
-        }
+    if (__builtin_available(android 37, *)) {
+        LOG(INFO) << "wifi_init: Expecting lifecycle message over adbdauth";
+        return;
     }
-
-    // Fallback to legacy property observer to detect when start/stop adb wifi is requested
-    start_wifi_enabled_observer();
+    adb_wifi_init_pre37();
 }
 
 void adbd_wifi_secure_connect(atransport* t) {

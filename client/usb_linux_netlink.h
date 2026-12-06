@@ -40,9 +40,9 @@
 // SEQNUM=10453
 //
 // This class only capture key/value pairs, the "header@" is ignored.
-class NetlinkMessage {
+class NetlinkUdevMessage {
   public:
-    NetlinkMessage(const char* buffer, ssize_t len);
+    NetlinkUdevMessage(const char* buffer, ssize_t len);
 
     // Return the value for the given key. If the key is not found, return an empty string.
     std::string attr(const std::string& key) const;

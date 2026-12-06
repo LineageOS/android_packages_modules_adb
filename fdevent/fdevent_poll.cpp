@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG FDEVENT
-
 #include "sysdeps.h"
 #include "fdevent_poll.h"
 
@@ -82,7 +80,8 @@ fdevent_context_poll::~fdevent_context_poll() {
 void fdevent_context_poll::Set(fdevent* fde, unsigned events) {
     CheckLooperThread();
     fde->state = events;
-    D("fdevent_set: %s, events = %u", dump_fde(fde).c_str(), events);
+    DLOG(FDEVENT) << android::base::StringPrintf("fdevent_set: %s, events = %u",
+                                                 dump_fde(fde).c_str(), events);
 }
 
 static std::string dump_pollfds(const std::vector<adb_pollfd>& pollfds) {
@@ -111,7 +110,7 @@ void fdevent_context_poll::Loop() {
             break;
         }
 
-        D("--- --- waiting for events");
+        DLOG(FDEVENT) << "--- --- waiting for events";
         pollfds.clear();
         for (const auto& [fd, fde] : this->installed_fdevents_) {
             adb_pollfd pfd;
@@ -133,7 +132,8 @@ void fdevent_context_poll::Loop() {
             pollfds.push_back(pfd);
         }
         CHECK_GT(pollfds.size(), 0u);
-        D("poll(), pollfds = %s", dump_pollfds(pollfds).c_str());
+        DLOG(FDEVENT) << android::base::StringPrintf("poll(), pollfds = %s",
+                                                     dump_pollfds(pollfds).c_str());
 
         std::optional<std::chrono::milliseconds> timeout = CalculatePollDuration();
         int timeout_ms;
@@ -184,7 +184,8 @@ void fdevent_context_poll::Loop() {
             }
 
             if (events != 0) {
-                D("%s got events %x", dump_fde(fde).c_str(), events);
+                DLOG(FDEVENT) << android::base::StringPrintf("%s got events %x",
+                                                             dump_fde(fde).c_str(), events);
                 poll_events.push_back({fde, events});
                 fde->last_active = post_poll;
             }

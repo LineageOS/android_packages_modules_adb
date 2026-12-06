@@ -34,11 +34,29 @@ struct std::formatter<E> : std::formatter<std::string> {
 
 static void logger_cb(AdbLogLevel severity, const char* filename, unsigned int line,
                       const char* mesg) {
-    if (LIKELY(!VLOG_IS_ON(MDNS_STACK)))
+    android::base::LogSeverity base_severity = android::base::DEBUG;
+    switch (severity) {
+        case AdbLogLevel::Trace:
+            base_severity = android::base::VERBOSE;
+            break;
+        case AdbLogLevel::Debug:
+            base_severity = android::base::DEBUG;
+            break;
+        case AdbLogLevel::Info:
+            base_severity = android::base::INFO;
+            break;
+        case AdbLogLevel::Warn:
+            base_severity = android::base::WARNING;
+            break;
+        case AdbLogLevel::Error:
+            base_severity = android::base::ERROR;
+            break;
+    }
+
+    if (LIKELY(!ADB_TRACE_IS_ON(MDNS_STACK, base_severity)))
         ;
     else {
-        ::android::base::LogMessage(filename, line, android::base::DEBUG, _LOG_TAG_INTERNAL, -1)
-                        .stream()
+        ::android::base::LogMessage(filename, line, base_severity, _LOG_TAG_INTERNAL, -1).stream()
                 << mesg;
     }
 }
@@ -69,7 +87,7 @@ static IPv6Address rawIpv6ToIPv6(const uint8_t* raw) {
 }
 
 // Convert all key/value returned by libadbmdns to the format expected by the
-// abstraction layer (which is based on openscreen format).
+// abstraction layer.
 // Output a vector of u8 in the form of (k=v).
 static std::vector<std::vector<uint8_t>> parseTxt(const uint32_t num_txt_kv,
                                                   const txt_key_value* txt_kvs) {
@@ -112,5 +130,5 @@ static void events_cb(AdbMdnsUpdate type, const char* instance_name, const char*
 
 void StartAdbMdnsDiscovery() {
     adbmdns_start(logger_cb, events_cb);
-    VLOG(MDNS) << "Adb mdns discovery enabled";
+    DLOG(MDNS) << "Adb mdns discovery enabled";
 }

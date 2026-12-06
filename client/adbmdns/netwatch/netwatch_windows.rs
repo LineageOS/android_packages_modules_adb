@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+mod wlan_api;
 mod wlan_tracker;
 
 use crate::netwatch::NetworkMonitorCallback;

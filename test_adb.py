@@ -21,6 +21,8 @@ things. Most of these tests involve specific error messages or the help text.
 """
 
 import contextlib
+import glob
+from importlib import util
 import os
 import random
 import select
@@ -33,7 +35,17 @@ import threading
 import time
 import unittest
 import warnings
-from importlib import util
+
+
+# Dynamically load Tradefed virtualenv dependencies (e.g. zeroconf)
+if "VIRTUAL_ENV" in os.environ:
+  # Find the site-packages dir dynamically (bypassing Tradefed's python3.8 hardcode)
+  site_packages = glob.glob(
+      os.path.join(os.environ["VIRTUAL_ENV"], "lib", "python*", "site-packages")
+  )
+  if site_packages:
+    sys.path.append(site_packages[0])
+
 
 def find_open_port():
     # Find an open port.
@@ -636,91 +648,111 @@ def zeroconf_register_services(zeroconf_ctx, infos):
 
 """Should match the service names listed in adb_mdns.h"""
 class MdnsTest:
-    """Tests for adb mdns."""
-    @staticmethod
-    def _mdns_services(port):
-        output = subprocess.check_output(["adb", "-P", str(port), "mdns", "services"])
-        return [x.split("\t") for x in output.decode("utf8").strip().splitlines()[1:]]
+  """Tests for adb mdns."""
+  @staticmethod
+  def _mdns_services(port):
+    output = subprocess.check_output(["adb", "-P", str(port), "mdns", "services"])
+    services = [x.split("\t") for x in output.decode("utf8").strip().splitlines()[1:]]
+    print("discovered mdns services: ")
+    print(services)
+    return services
 
-    @staticmethod
-    def _devices(port):
-        output = subprocess.check_output(["adb", "-P", str(port), "devices"])
-        return [x.split("\t") for x in output.decode("utf8").strip().splitlines()[1:]]
+  @staticmethod
+  def _devices(port):
+    output = subprocess.check_output(["adb", "-P", str(port), "devices"])
+    return [x.split("\t") for x in output.decode("utf8").strip().splitlines()[1:]]
 
+  class Base(unittest.TestCase):
 
-    class Base(unittest.TestCase):
-        @contextlib.contextmanager
-        def _adb_mdns_connect(self, server_port, mdns_instance, serial, should_connect):
-            """Context manager for an ADB connection.
+    def _wait_for_mdns_services(
+        self, server_port, serv_instance, serv_type, should_exist, timeout=5
+    ):
+      end_time = time.time() + timeout
+      exists = False
+      while time.time() < end_time:
+        exists = any(
+            (serv_instance in line and serv_type.rstrip(".") in line)
+            for line in MdnsTest._mdns_services(server_port)
+        )
+        if exists == should_exist:
+          break
+        time.sleep(0.5)
+
+      if should_exist:
+        self.assertTrue(exists)
+      else:
+        self.assertFalse(exists)
+
+    @contextlib.contextmanager
+    def _adb_mdns_connect(self, server_port, mdns_instance):
+      """Context manager for an ADB connection.
 
             This automatically disconnects when done with the connection.
             """
 
-            output = subprocess.check_output(["adb", "-P", str(server_port), "connect", mdns_instance])
-            if should_connect:
-                self.assertEqual(output.strip(), "connected to {}".format(serial).encode("utf8"))
-            else:
-                self.assertTrue(output.startswith("failed to resolve host: '{}'"
-                    .format(mdns_instance).encode("utf8")))
+      output = subprocess.check_output(["adb", "-P", str(server_port), "connect", mdns_instance])
+      print("output: ", output)
+      print("mdns_instance: ", mdns_instance)
+      self.assertEqual(output.strip(), "connected to {}".format(mdns_instance).encode("utf8"))
 
-            try:
-                yield
-            finally:
-                # Perform best-effort disconnection. Discard the output.
-                subprocess.Popen(["adb", "disconnect", serial],
+      try:
+        yield
+      finally:
+        # Perform best-effort disconnection. Discard the output.
+        subprocess.Popen(["adb", "disconnect", mdns_instance],
                                  stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE).communicate()
 
-
-        @unittest.skipIf(not is_zeroconf_installed(), "zeroconf library not installed")
-        def test_mdns_services_register_unregister(self):
-            """Ensure that `adb mdns services` correctly adds and removes a service
+    @unittest.skipIf(not is_zeroconf_installed(), "zeroconf library not installed")
+    def test_mdns_services_register_unregister(self):
+      """Ensure that `adb mdns services` correctly adds and removes a service
             """
-            from zeroconf import IPVersion, ServiceInfo
+      from zeroconf import IPVersion, ServiceInfo
 
-            with adb_server() as server_port:
-                output = subprocess.check_output(["adb", "-P", str(server_port),
+      with adb_server() as server_port:
+        output = subprocess.check_output(["adb", "-P", str(server_port),
                                                   "mdns", "services"]).strip()
-                self.assertTrue(output.startswith(b"List of discovered mdns services"))
+        self.assertTrue(output.startswith(b"List of discovered mdns services"))
 
-                """TODO(joshuaduong): Add ipv6 tests once we have it working in adb"""
-                """Register/Unregister a service"""
-                with zeroconf_context(IPVersion.V4Only) as zc:
-                    serv_instance = "my_fake_test_service"
-                    serv_type = "_" + self.service_name + "._tcp."
-                    serv_ipaddr = socket.inet_aton("1.2.3.4")
-                    serv_port = 12345
-                    service_info = ServiceInfo(
+        """TODO(joshuaduong): Add ipv6 tests once we have it working in adb"""
+        """Register/Unregister a service"""
+        with zeroconf_context(IPVersion.V4Only) as zc:
+          serv_instance = "my_fake_test_service"
+          serv_type = "_" + self.service_name + "._tcp."
+          serv_ipaddr = socket.inet_aton("1.2.3.4")
+          serv_port = 12345
+          service_info = ServiceInfo(
                             serv_type + "local.",
                             name=serv_instance + "." + serv_type + "local.",
                             addresses=[serv_ipaddr],
                             port=serv_port)
-                    with zeroconf_register_service(zc, service_info) as info:
-                        """Give adb some time to register the service"""
-                        time.sleep(1)
-                        self.assertTrue(any((serv_instance in line and serv_type in line)
-                            for line in MdnsTest._mdns_services(server_port)))
+          with zeroconf_register_service(zc, service_info) as info:
+            """Give adb some time to register the service"""
+            self._wait_for_mdns_services(
+                server_port, serv_instance, serv_type, True
+            )
 
-                    """Give adb some time to unregister the service"""
-                    time.sleep(1)
-                    self.assertFalse(any((serv_instance in line and serv_type in line)
-                        for line in MdnsTest._mdns_services(server_port)))
+          """Give adb some time to unregister the service"""
+          self._wait_for_mdns_services(
+              server_port, serv_instance, serv_type, False
+          )
 
-        @unittest.skipIf(not is_zeroconf_installed(), "zeroconf library not installed")
-        def test_mdns_services_register_unregister_multiple(self):
-            """Ensure that `adb mdns services` correctly adds and removes multiple services
-            """
-            from zeroconf import IPVersion, ServiceInfo
+    @unittest.skipIf(
+        not is_zeroconf_installed(), "zeroconf library not installed"
+    )
+    def test_mdns_services_register_unregister_multiple(self):
+      """Ensure that `adb mdns services` correctly adds and removes multiple services"""
+      from zeroconf import IPVersion, ServiceInfo
 
-            with adb_server() as server_port:
-                output = subprocess.check_output(["adb", "-P", str(server_port),
+      with adb_server() as server_port:
+        output = subprocess.check_output(["adb", "-P", str(server_port),
                                                   "mdns", "services"]).strip()
-                self.assertTrue(output.startswith(b"List of discovered mdns services"))
+        self.assertTrue(output.startswith(b"List of discovered mdns services"))
 
-                """TODO(joshuaduong): Add ipv6 tests once we have it working in adb"""
-                """Register/Unregister a service"""
-                with zeroconf_context(IPVersion.V4Only) as zc:
-                    srvs = {
+        """TODO(joshuaduong): Add ipv6 tests once we have it working in adb"""
+        """Register/Unregister a service"""
+        with zeroconf_context(IPVersion.V4Only) as zc:
+          srvs = {
                         'mdns_name': ["testservice0", "testservice1", "testservice2"],
                         'mdns_type': "_" + self.service_name + "._tcp.",
                         'ipaddr': [
@@ -728,63 +760,61 @@ class MdnsTest:
                             socket.inet_aton("10.0.0.255"),
                             socket.inet_aton("172.16.1.100")],
                         'port': [10000, 20000, 65535]}
-                    srv_infos = []
-                    for i in range(len(srvs['mdns_name'])):
-                        srv_infos.append(ServiceInfo(
+          srv_infos = []
+          for i in range(len(srvs['mdns_name'])):
+            srv_infos.append(ServiceInfo(
                                 srvs['mdns_type'] + "local.",
                                 name=srvs['mdns_name'][i] + "." + srvs['mdns_type'] + "local.",
                                 addresses=[srvs['ipaddr'][i]],
                                 port=srvs['port'][i]))
 
-                    """ Register all devices, then unregister"""
-                    with zeroconf_register_services(zc, srv_infos) as infos:
-                        """Give adb some time to register the service"""
-                        time.sleep(1)
-                        for i in range(len(srvs['mdns_name'])):
-                            self.assertTrue(any((srvs['mdns_name'][i] in line and srvs['mdns_type'] in line)
-                                for line in MdnsTest._mdns_services(server_port)))
+          """ Register all devices, then unregister"""
+          with zeroconf_register_services(zc, srv_infos) as infos:
+            """Give adb some time to register the service"""
+            for i in range(len(srvs["mdns_name"])):
+              self._wait_for_mdns_services(
+                  server_port, srvs["mdns_name"][i], srvs["mdns_type"], True
+              )
 
-                    """Give adb some time to unregister the service"""
-                    time.sleep(1)
-                    for i in range(len(srvs['mdns_name'])):
-                        self.assertFalse(any((srvs['mdns_name'][i] in line and srvs['mdns_type'] in line)
-                            for line in MdnsTest._mdns_services(server_port)))
+          """Give adb some time to unregister the service"""
+          for i in range(len(srvs["mdns_name"])):
+            self._wait_for_mdns_services(
+                server_port, srvs["mdns_name"][i], srvs["mdns_type"], False
+            )
 
-        @unittest.skipIf(not is_zeroconf_installed(), "zeroconf library not installed")
-        def test_mdns_connect(self):
-            """Ensure that `adb connect` by mdns instance name works (for non-pairing services)
-            """
-            from zeroconf import IPVersion, ServiceInfo
+    @unittest.skipIf(
+        not is_zeroconf_installed(), "zeroconf library not installed"
+    )
+    def test_mdns_connect(self):
+      """Ensure that `adb connect` by mdns instance name works (for non-pairing services)"""
+      from zeroconf import IPVersion, ServiceInfo
 
-            with adb_server() as server_port:
-                with zeroconf_context(IPVersion.V4Only) as zc:
-                    serv_instance = "fakeadbd-" + ''.join(
+      with adb_server() as server_port:
+        with zeroconf_context(IPVersion.V4Only) as zc:
+          serv_instance = "fakeadbd-" + ''.join(
                             random.choice(string.ascii_letters) for i in range(4))
-                    serv_type = "_" + self.service_name + "._tcp."
-                    serv_ipaddr = socket.inet_aton("127.0.0.1")
-                    should_connect = self.service_name != "adb-tls-pairing"
-                    with fake_adbd() as (port, _):
-                        service_info = ServiceInfo(
+          serv_type = "_" + self.service_name + "._tcp."
+          serv_ipaddr = socket.inet_aton("127.0.0.1")
+          with fake_adbd() as (port, _):
+            service_info = ServiceInfo(
                                 serv_type + "local.",
                                 name=serv_instance + "." + serv_type + "local.",
                                 addresses=[serv_ipaddr],
                                 port=port)
-                        with zeroconf_register_service(zc, service_info) as info:
-                            """Give adb some time to register the service"""
-                            time.sleep(1)
-                            self.assertTrue(any((serv_instance in line and serv_type in line)
-                                for line in MdnsTest._mdns_services(server_port)))
-                            full_name = '.'.join([serv_instance, serv_type])
-                            with self._adb_mdns_connect(server_port, serv_instance, full_name,
-                                    should_connect):
-                                if should_connect:
-                                    self.assertEqual(MdnsTest._devices(server_port),
+            with zeroconf_register_service(zc, service_info) as info:
+              """Give adb some time to register the service"""
+              self._wait_for_mdns_services(
+                  server_port, serv_instance, serv_type, True
+              )
+              full_name = ".".join([serv_instance, serv_type]).rstrip(".")
+              with self._adb_mdns_connect(server_port, full_name):
+                  self.assertEqual(MdnsTest._devices(server_port),
                                             [[full_name, "device"]])
 
-                        """Give adb some time to unregister the service"""
-                        time.sleep(1)
-                        self.assertFalse(any((serv_instance in line and serv_type in line)
-                            for line in MdnsTest._mdns_services(server_port)))
+            """Give adb some time to unregister the service"""
+            self._wait_for_mdns_services(
+                server_port, serv_instance, serv_type, False
+            )
 
 
 @unittest.skipIf(not is_adb_mdns_available(), "mdns feature not available")

@@ -51,7 +51,7 @@ TEST(mdns_utils, mdns_parse_instance_name) {
     // With "_tcp", "_udp" transport type
     for (const std::string_view transport : {"._tcp", "._udp"}) {
         {
-            std::string str = android::base::StringPrintf("%s", transport.data());
+            std::string str{transport};
             auto res = mdns_parse_instance_name(str);
             EXPECT_FALSE(res.has_value());
         }

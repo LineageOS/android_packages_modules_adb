@@ -520,7 +520,7 @@ mod tests {
     const DEFAULT_SHORT_TTL: f64 = 120.0;
     const DEFAULT_LONG_TTL: f64 = 4500.0;
 
-    fn a(name: &str, ip: Ipv4Addr) -> ResourceRecord {
+    fn a(name: &str, ip: Ipv4Addr) -> ResourceRecord<'_> {
         ResourceRecord::new(
             Name::new_unchecked(name),
             CLASS::IN,
@@ -529,7 +529,7 @@ mod tests {
         )
     }
 
-    fn aaaa(name: &str, ip: Ipv6Addr) -> ResourceRecord {
+    fn aaaa(name: &str, ip: Ipv6Addr) -> ResourceRecord<'_> {
         ResourceRecord::new(
             Name::new_unchecked(name),
             CLASS::IN,

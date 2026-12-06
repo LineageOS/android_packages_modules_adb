@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG FDEVENT
-
 #include "sysdeps.h"
 
 #include <inttypes.h>

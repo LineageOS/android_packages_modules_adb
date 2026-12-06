@@ -17,6 +17,8 @@
 #ifndef _DAEMON_MDNS_H_
 #define _DAEMON_MDNS_H_
 
+#include <string>
+
 // mDNS advertises the TCP port ADBd is currently listening on for non-encrypted traffic.
 void register_adb_tcp_service(int tcp_port);
 
@@ -30,5 +32,8 @@ void adbd_mdns_init(AdbdAuthContext* ctx);
 
 // Callback for adbd_auth when the framework connects
 void on_framework_connected();
+
+// Reads the persistent device GUID. If it does not exist, generates and saves a new one.
+std::string ReadDeviceGuid();
 
 #endif  // _DAEMON_MDNS_H_

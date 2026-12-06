@@ -1,0 +1,577 @@
+    =========================== USB Port13 ===========================
+
+Connection Status        : 0x01 (Device is connected)
+Port Chain               : 2-13
+Properties               : 0x03
+ IsUserConnectable       : yes
+ PortIsDebugCapable      : yes
+ PortHasMultiCompanions  : no
+ PortConnectorIsTypeC    : no
+ConnectionIndex          : 0x0D (Port 13)
+CompanionIndex           : 0
+ CompanionHubSymLnk      : USB#ROOT_HUB30#4&7fc464a&0&0#{f18a0e88-c30c-11d0-8815-00a0c906bed8}
+ CompanionPortNumber     : 0x05 (Port 5)
+ -> CompanionPortChain   : 2-5
+
+      ========================== Summary =========================
+Vendor ID                : 0x18D1 (Google LLC)
+Product ID               : 0x4EEE
+Manufacturer String      : "Google"
+Product String           : "Pixel 10 Pro"
+Serial                   : "53081FDCH000FS"
+USB Version              : 3.2 Gen 1 (aka USB 3.0 - 5 Gbit/s)
+Port maximum Speed       : SuperSpeed
+Device maximum Speed     : SuperSpeed
+Device Connection Speed  : SuperSpeed
+Self powered             : no
+Demanded Current         : 896 mA
+Used Endpoints           : 3
+Video                    : UVC Version 1.10
+                 -------- Default Video Modes --------
+1920 × 1080 @ 30 fps     : MJPEG
+1280 × 720 @ 30 fps      : MJPEG
+640 × 480 @ 30 fps       : MJPEG, Uncompressed
+640 × 360 @ 30 fps       : MJPEG, Uncompressed
+
+      ======================== USB Device ========================
+
+        +++++++++++++++++ Device Information ++++++++++++++++++
+Device Description       : USB Composite Device
+BusReported Device Desc  : Pixel 10 Pro
+Device Path              : \\?\USB#VID_18D1&PID_4EEE#53081FDCH000FS#{a5dcbf10-6530-11d2-901f-00c04fb951ed} (GUID_DEVINTERFACE_USB_DEVICE)
+Kernel Name              : \Device\USBPDO-6
+Device ID                : USB\VID_18D1&PID_4EEE\53081FDCH000FS
+Hardware IDs             : USB\VID_18D1&PID_4EEE&REV_0608 USB\VID_18D1&PID_4EEE
+Driver KeyName           : {36fc9e60-c465-11cf-8056-444553540000}\0036 (GUID_DEVCLASS_USB)
+Driver                   : \SystemRoot\System32\drivers\usbccgp.sys (Version: 10.0.22621.6060  Date: 2025-11-26  Company: Microsoft Corporation)
+Driver Inf               : C:\Windows\inf\usb.inf
+Legacy BusType           : PNPBus
+Class                    : USB
+Class GUID               : {36fc9e60-c465-11cf-8056-444553540000} (GUID_DEVCLASS_USB)
+Service                  : usbccgp
+Enumerator               : USB
+Location Info            : Port_#0013.Hub_#0001
+Address                  : 13
+Location IDs             : PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(13), ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(SS01)
+Container ID             : {c7e5747b-4380-5a16-8e7f-53fe6e4004b3}
+Manufacturer Info        : (Standard USB Host Controller)
+Capabilities             : 0x94 (Removable, UniqueID, SurpriseRemovalOK)
+Status                   : 0x0180600A (DN_DRIVER_LOADED, DN_STARTED, DN_DISABLEABLE, DN_REMOVABLE, DN_NT_ENUMERATOR, DN_NT_DRIVER)
+First Install Date       : 2026-06-08 13:20:32
+Last Arrival Date        : 2026-06-08 13:20:32
+EnhancedPowerMgmtEnabled : 0
+Power State              : D0 (supported: D0, D3, wake from D0)
+
+        +++++++++++++++++ Registry USB Flags +++++++++++++++++
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\usbflags\18D14EEE0608
+ osvc                    : REG_BINARY 01 01
+ SkipContainerIdQuery    : REG_BINARY 01 00
+
+        ---------------- Connection Information ---------------
+Connection Index         : 0x0D (Port 13)
+Connection Status        : 0x01 (DeviceConnected)
+Current Config Value     : 0x01 (Configuration 1)
+Device Address           : 0x24 (36)
+Is Hub                   : 0x00 (no)
+Device Bus Speed         : 0x02 (High-Speed) -> not true, see below in Connection Information V2
+Number of open Pipes     : 0x02 (2 pipes to data endpoints)
+Pipe[0]                  : EndpointID=1  Direction=OUT  ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+Pipe[1]                  : EndpointID=2  Direction=IN   ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+
+        --------------- Connection Information V2 -------------
+Connection Index         : 0x0D (13)
+Length                   : 0x10 (16 bytes)
+SupportedUsbProtocols    : 0x04
+ Usb110                  : 0 (no, port not supports USB 1.1) -> but Companion Port 2-5 does
+ Usb200                  : 0 (no, port not supports USB 2.0) -> but Companion Port 2-5 does
+ Usb300                  : 1 (yes, port supports USB 3.0)
+ ReservedMBZ             : 0x00
+Flags                    : 0x03
+ DevIsOpAtSsOrHigher     : 1 (Device is operating at SuperSpeed or higher)
+ DevIsSsCapOrHigher      : 1 (Device is SuperSpeed capable or higher)
+ DevIsOpAtSsPlusOrHigher : 0 (Device is not operating at SuperSpeedPlus or higher)
+ DevIsSsPlusCapOrHigher  : 0 (Device is not SuperSpeedPlus capable or higher)
+ ReservedMBZ             : 0x00
+
+    ---------------------- Device Descriptor ----------------------
+bLength                  : 0x12 (18 bytes)
+bDescriptorType          : 0x01 (Device Descriptor)
+bcdUSB                   : 0x320 (USB Version 3.2)
+bDeviceClass             : 0x00 (defined by the interface descriptors)
+bDeviceSubClass          : 0x00
+bDeviceProtocol          : 0x00
+bMaxPacketSize0          : 0x09 (9 bytes)
+idVendor                 : 0x18D1 (Google LLC)
+idProduct                : 0x4EEE
+bcdDevice                : 0x0608
+iManufacturer            : 0x01 (String Descriptor 1)
+ Language 0x0409         : "Google"
+iProduct                 : 0x02 (String Descriptor 2)
+ Language 0x0409         : "Pixel 10 Pro"
+iSerialNumber            : 0x03 (String Descriptor 3)
+ Language 0x0409         : "53081FDCH000FS"
+bNumConfigurations       : 0x01 (1 Configuration)
+
+    ------------------ Configuration Descriptor -------------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x02 (Configuration Descriptor)
+wTotalLength             : 0x01CD (461 bytes)
+bNumInterfaces           : 0x03 (3 Interfaces)
+bConfigurationValue      : 0x01 (Configuration 1)
+iConfiguration           : 0x00 (No String Descriptor)
+bmAttributes             : 0x80
+ D7: Reserved, set 1     : 0x01
+ D6: Self Powered        : 0x00 (no)
+ D5: Remote Wakeup       : 0x00 (no)
+ D4..0: Reserved, set 0  : 0x00
+MaxPower                 : 0x70 (896 mA)
+
+        ------------------- IAD Descriptor --------------------
+bLength                  : 0x08 (8 bytes)
+bDescriptorType          : 0x0B (Interface Association Descriptor)
+bFirstInterface          : 0x00 (Interface 0)
+bInterfaceCount          : 0x02 (2 Interfaces)
+bFunctionClass           : 0x0E (Video)
+bFunctionSubClass        : 0x03 (Video Interface Collection)
+bFunctionProtocol        : 0x00 (PC_PROTOCOL_UNDEFINED)
+iFunction                : 0x04 (String Descriptor 4)
+ Language 0x0409         : "Android Webcam"
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x00 (Interface 0)
+bAlternateSetting        : 0x00
+bNumEndpoints            : 0x00 (Default Control Pipe only)
+bInterfaceClass          : 0x0E (Video)
+bInterfaceSubClass       : 0x01 (Video Control)
+bInterfaceProtocol       : 0x00
+iInterface               : 0x00 (No String Descriptor)
+
+        ------- Video Control Interface Header Descriptor -----
+bLength                  : 0x0D (13 bytes)
+bDescriptorType          : 0x24 (Video Control Interface)
+bDescriptorSubtype       : 0x01 (Video Control Header)
+bcdUVC                   : 0x0110 (UVC Version 1.10)
+wTotalLength             : 0x0034 (52 bytes)
+dwClockFreq              : 0x02DC6C00 (48 MHz)
+bInCollection            : 0x01 (1 VideoStreaming interface)
+baInterfaceNr[1]         : 0x01 (Interface 1)
+
+        -------- Video Control Input Terminal Descriptor ------
+bLength                  : 0x12 (18 bytes)
+bDescriptorType          : 0x24 (Video Control Interface)
+bDescriptorSubtype       : 0x02 (Input Terminal)
+bTerminalID              : 0x01 (1)
+wTerminalType            : 0x0201 (ITT_CAMERA)
+bAssocTerminal           : 0x00 (Not associated with an Output Terminal)
+iTerminal                : 0x00 (No String Descriptor)
+Camera Input Terminal Data:
+wObjectiveFocalLengthMin : 0x0000
+wObjectiveFocalLengthMax : 0x0000
+wOcularFocalLength       : 0x0000
+bControlSize             : 0x03 (3 bytes)
+bmControls               : 0x02, 0x00, 0x00
+ D0                      : 0   no -  Scanning Mode
+ D1                      : 1  yes -  Auto-Exposure Mode
+ D2                      : 0   no -  Auto-Exposure Priority
+ D3                      : 0   no -  Exposure Time (Absolute)
+ D4                      : 0   no -  Exposure Time (Relative)
+ D5                      : 0   no -  Focus (Absolute)
+ D6                      : 0   no -  Focus (Relative)
+ D7                      : 0   no -  Iris (Absolute)
+ D8                      : 0   no -  Iris (Relative)
+ D9                      : 0   no -  Zoom (Absolute)
+ D10                     : 0   no -  Zoom (Relative)
+ D11                     : 0   no -  Pan (Absolute)
+ D12                     : 0   no -  Pan (Relative)
+ D13                     : 0   no -  Roll (Absolute)
+ D14                     : 0   no -  Roll (Relative)
+ D15                     : 0   no -  Tilt (Absolute)
+ D16                     : 0   no -  Tilt (Relative)
+ D17                     : 0   no -  Focus Auto
+ D18                     : 0   no -  Reserved
+ D19                     : 0   no -  Reserved
+ D20                     : 0   no -  Reserved
+ D21                     : 0   no -  Reserved
+ D22                     : 0   no -  Reserved
+ D23                     : 0   no -  Reserved
+
+        -------- Video Control Processing Unit Descriptor -----
+bLength                  : 0x0C (12 bytes)
+bDescriptorType          : 0x24 (Video Control Interface)
+bDescriptorSubtype       : 0x05 (Processing Unit)
+bUnitID                  : 0x02 (2)
+bSourceID                : 0x01 (1)
+wMaxMultiplier           : 0x4000 (163.84x Zoom)
+bControlSize             : 0x02 (2 bytes)
+bmControls               : 0x01, 0x00
+ D0                      : 1  yes -  Brightness
+ D1                      : 0   no -  Contrast
+ D2                      : 0   no -  Hue
+ D3                      : 0   no -  Saturation
+ D4                      : 0   no -  Sharpness
+ D5                      : 0   no -  Gamma
+ D6                      : 0   no -  White Balance Temperature
+ D7                      : 0   no -  White Balance Component
+ D8                      : 0   no -  Backlight Compensation
+ D9                      : 0   no -  Gain
+ D10                     : 0   no -  Power Line Frequency
+ D11                     : 0   no -  Hue, Auto
+ D12                     : 0   no -  White Balance Temperature, Auto
+ D13                     : 0   no -  White Balance Component, Auto
+ D14                     : 0   no -  Digital Multiplier
+ D15                     : 0   no -  Digital Multiplier Limit
+iProcessing              : 0x00 (No String Descriptor)
+bmVideoStandards         : 0x00
+ D0                      : 0   no -  None
+ D1                      : 0   no -  NTSC  - 525/60
+ D2                      : 0   no -  PAL   - 625/50
+ D3                      : 0   no -  SECAM - 625/50
+ D4                      : 0   no -  NTSC  - 625/50
+ D5                      : 0   no -  PAL   - 525/60
+ D6                      : 0   no -  Reserved
+ D7                      : 0   no -  Reserved
+
+        ------- Video Control Output Terminal Descriptor ------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x24 (Video Control Interface)
+bDescriptorSubtype       : 0x03 (Output Terminal)
+bTerminalID              : 0x03 (3)
+wTerminalType            : 0x0101 (TT_STREAMING)
+bAssocTerminal           : 0x00 (Not associated with an Input Terminal)
+bSourceID                : 0x02 (2)
+iTerminal                : 0x00 (No String Descriptor)
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x01 (Interface 1)
+bAlternateSetting        : 0x00
+bNumEndpoints            : 0x00 (Default Control Pipe only)
+bInterfaceClass          : 0x0E (Video)
+bInterfaceSubClass       : 0x02 (Video Streaming)
+bInterfaceProtocol       : 0x00
+iInterface               : 0x05 (String Descriptor 5)
+ Language 0x0409         : "Video Streaming"
+
+        ---- VC-Specific VS Video Input Header Descriptor -----
+bLength                  : 0x0F (15 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x01 (Input Header)
+bNumFormats              : 0x02
+wTotalLength             : 0x013D (317 bytes)
+bEndpointAddress         : 0x81 (Direction=IN  EndpointID=1)
+bmInfo                   : 0x00 (Dynamic Format Change not supported)
+bTerminalLink            : 0x03 (Output Terminal ID 3)
+bStillCaptureMethod      : 0x00 (No Still Capture)
+nbTriggerSupport         : 0x00 (Hardware Triggering not supported)
+bTriggerUsage            : 0x00 (Host will initiate still image capture)
+bControlSize             : 0x01 (1 bytes each)
+Video Payload Format 1   : 0x00
+ D0                      : 0   no -  Key Frame Rate
+ D1                      : 0   no -  P Frame Rate
+ D2                      : 0   no -  Compression Quality
+ D3                      : 0   no -  Compression Window Size
+ D4                      : 0   no -  Generate Key Frame
+ D5                      : 0   no -  Update Frame Segment
+ D6                      : 0   no -  Reserved
+ D7                      : 0   no -  Reserved
+Video Payload Format 2   : 0x00
+ D0                      : 0   no -  Key Frame Rate
+ D1                      : 0   no -  P Frame Rate
+ D2                      : 0   no -  Compression Quality
+ D3                      : 0   no -  Compression Window Size
+ D4                      : 0   no -  Generate Key Frame
+ D5                      : 0   no -  Update Frame Segment
+ D6                      : 0   no -  Reserved
+ D7                      : 0   no -  Reserved
+
+        ----- Video Streaming MJPEG Format Type Descriptor ----
+bLength                  : 0x0B (11 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x06 (Format MJPEG)
+bFormatIndex             : 0x01 (1)
+bNumFrameDescriptors     : 0x04 (4)
+bmFlags                  : 0x00 (Sample size is not fixed)
+bDefaultFrameIndex       : 0x01 (1)
+bAspectRatioX            : 0x00
+bAspectRatioY            : 0x00
+bmInterlaceFlags         : 0x00
+ D0 IL stream or variable: 0 (no)
+ D1 Fields per frame     : 0 (2 fields)
+ D2 Field 1 first        : 0 (no)
+ D3 Reserved             : 0
+ D4..5 Field pattern     : 0 (Field 1 only)
+ D6..7 Display Mode      : 0 (Bob only)
+bCopyProtect             : 0x00 (No restrictions)
+
+        ----- Video Streaming MJPEG Frame Type Descriptor -----
+---> This is the Default (optimum) Frame index
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x07 (MJPEG Frame Type)
+bFrameIndex              : 0x01
+bmCapabilities           : 0x00
+wWidth                   : 0x0280 (640)
+wHeight                  : 0x0168 (360)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x00070800 (460800 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        ----- Video Streaming MJPEG Frame Type Descriptor -----
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x07 (MJPEG Frame Type)
+bFrameIndex              : 0x02
+bmCapabilities           : 0x00
+wWidth                   : 0x0280 (640)
+wHeight                  : 0x01E0 (480)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x00096000 (614400 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        ----- Video Streaming MJPEG Frame Type Descriptor -----
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x07 (MJPEG Frame Type)
+bFrameIndex              : 0x03
+bmCapabilities           : 0x00
+wWidth                   : 0x0500 (1280)
+wHeight                  : 0x02D0 (720)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x001C2000 (1843200 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        ----- Video Streaming MJPEG Frame Type Descriptor -----
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x07 (MJPEG Frame Type)
+bFrameIndex              : 0x04
+bmCapabilities           : 0x00
+wWidth                   : 0x0780 (1920)
+wHeight                  : 0x0438 (1080)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x003F4800 (4147200 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        ------- VS Color Matching Descriptor Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x0D (Color Matching)
+bColorPrimaries          : 0x01 (BT.709, sRGB)
+bTransferCharacteristics : 0x01 (BT.709)
+bMatrixCoefficients      : 0x04 (SMPTE 170M)
+
+        ------- VS Uncompressed Format Type Descriptor --------
+bLength                  : 0x1B (27 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x04 (Uncompressed Format Type)
+bFormatIndex             : 0x02 (2)
+bNumFrameDescriptors     : 0x02 (2 Frame Descriptors)
+guidFormat               : {32595559-0000-0010-8000-00AA00389B71} (MEDIASUBTYPE_YUY2)
+bBitsPerPixel            : 0x10 (16 bits per pixel)
+bDefaultFrameIndex       : 0x01 (Index 1)
+bAspectRatioX            : 0x00
+bAspectRatioY            : 0x00
+bmInterlaceFlags         : 0x00
+ D0 IL stream or variable: 0 (no)
+ D1 Fields per frame     : 0 (2 fields)
+ D2 Field 1 first        : 0 (no)
+ D3 Reserved             : 0
+ D4..5 Field pattern     : 0 (Field 1 only)
+ D6..7 Display Mode      : 0 (Bob only)
+bCopyProtect             : 0x00 (No restrictions)
+
+        -------- VS Uncompressed Frame Type Descriptor --------
+---> This is the Default (optimum) Frame index
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x05 (Uncompressed Frame Type)
+bFrameIndex              : 0x01
+bmCapabilities           : 0x00
+wWidth                   : 0x0280 (640)
+wHeight                  : 0x0168 (360)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x00070800 (460800 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        -------- VS Uncompressed Frame Type Descriptor --------
+bLength                  : 0x2A (42 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x05 (Uncompressed Frame Type)
+bFrameIndex              : 0x02
+bmCapabilities           : 0x00
+wWidth                   : 0x0280 (640)
+wHeight                  : 0x01E0 (480)
+dwMinBitRate             : 0x01194000 (18432000 bps -> 2.304 MB/s)
+dwMaxBitRate             : 0x034BC000 (55296000 bps -> 6.912 MB/s)
+dwMaxVideoFrameBufferSize: 0x00096000 (614400 bytes)
+dwDefaultFrameInterval   : 0x00051615 (33.3333 ms -> 30.0000 fps)
+bFrameIntervalType       : 0x04 (4 discrete frame intervals supported)
+adwFrameInterval[1]      : 0x00028B0A (16.6666 ms -> 60.0000 fps)
+adwFrameInterval[2]      : 0x00051615 (33.3333 ms -> 30.0000 fps)
+adwFrameInterval[3]      : 0x00065B9A (41.6666 ms -> 24.0000 fps)
+adwFrameInterval[4]      : 0x000A2C2A (66.6666 ms -> 15.0000 fps)
+
+        ------- VS Color Matching Descriptor Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x24 (Video Streaming Interface)
+bDescriptorSubtype       : 0x0D (Color Matching)
+bColorPrimaries          : 0x01 (BT.709, sRGB)
+bTransferCharacteristics : 0x01 (BT.709)
+bMatrixCoefficients      : 0x04 (SMPTE 170M)
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x01 (Interface 1)
+bAlternateSetting        : 0x01
+bNumEndpoints            : 0x01 (1 Endpoint)
+bInterfaceClass          : 0x0E (Video)
+bInterfaceSubClass       : 0x02 (Video Streaming)
+bInterfaceProtocol       : 0x00
+iInterface               : 0x05 (String Descriptor 5)
+ Language 0x0409         : "Video Streaming"
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x81 (Direction=IN EndpointID=1)
+bmAttributes             : 0x05 (TransferType=Isochronous  SyncType=Asynchronous  EndpointType=Data)
+wMaxPacketSize           : 0x0400
+bInterval                : 0x01 (1 microframe -> 0.125 ms)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x0F (up to 16 packets per burst)
+bmAttributes             : 0x02 (max 45 packets within a service interval)
+wBytesPerInterval        : 0xC000 (reserved bus time = 6144000 µs)
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x02 (Interface 2)
+bAlternateSetting        : 0x00
+bNumEndpoints            : 0x02 (2 Endpoints)
+bInterfaceClass          : 0xFF (Vendor Specific)
+bInterfaceSubClass       : 0x42
+bInterfaceProtocol       : 0x01
+iInterface               : 0x07 (String Descriptor 7)
+ Language 0x0409         : "ADB Interface"
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x01 (Direction=OUT EndpointID=1)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x04 (up to 5 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x82 (Direction=IN EndpointID=2)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x04 (up to 5 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+      ---------- Binary Object Store (BOS) Descriptor -----------
+bLength                  : 0x05 (5 bytes)
+bDescriptorType          : 0x0F (Binary Object Store)
+wTotalLength             : 0x000F (15 bytes)
+bNumDeviceCaps           : 0x01
+
+        ----- SuperSpeed USB Device Capability Descriptor -----
+bLength                  : 0x0A (10 bytes)
+bDescriptorType          : 0x10 (Device Capability Descriptor)
+bDevCapabilityType       : 0x03 (SuperSpeed USB Device Capability)
+bmAttributes             : 0x00
+ Bit 0 Reserved          : 0x00
+ Bit 1 LTM Capable       : 0x00 (no)
+ Bit 7:2 Reserved        : 0x00
+wSpeedsSupported         : 0x0F (Low-Speed, Full-Speed, High-Speed, SuperSpeed)
+bFunctionalitySupport    : 0x01 (lowest speed with all the functionality is 'Full-Speed')
+bU1DevExitLat            : 0x00   (0 µs)
+wU2DevExitLat            : 0x0000 (0 µs)
+
+      -------------------- String Descriptors -------------------
+             ------ String Descriptor 0 ------
+bLength                  : 0x04 (4 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language ID[0]           : 0x0409 (English - United States)
+             ------ String Descriptor 1 ------
+bLength                  : 0x0E (14 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Google"
+             ------ String Descriptor 2 ------
+bLength                  : 0x1A (26 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Pixel 10 Pro"
+             ------ String Descriptor 3 ------
+bLength                  : 0x1E (30 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "53081FDCH000FS"
+             ------ String Descriptor 4 ------
+bLength                  : 0x1E (30 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Android Webcam"
+             ------ String Descriptor 5 ------
+bLength                  : 0x20 (32 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Video Streaming"
+             ------ String Descriptor 7 ------
+bLength                  : 0x1C (28 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "ADB Interface"
+             -- MSFT String Descriptor 0xEE --
+bLength                  : 0x12 (18 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+qwSignature Lang 0x0000  : "MSFT100"
+bMS_VendorCode           : 0x01 (GET_MS_DESCRIPTOR=0x01)
+bPad                     : 0x00

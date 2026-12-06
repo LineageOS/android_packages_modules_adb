@@ -21,6 +21,7 @@ rust_defaults {
         windows: {
             enabled: true,
             rustlibs: [
+                "liblibloading",
                 "libwindows_sys",
             ],
         },

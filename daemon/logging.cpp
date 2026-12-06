@@ -20,7 +20,6 @@
 #include <optional>
 #include <string_view>
 
-#include <android-base/no_destructor.h>
 #include <android-base/properties.h>
 #include <android-base/strings.h>
 #include <android-base/thread_annotations.h>
@@ -33,13 +32,12 @@ struct LogStatus {
 };
 
 using android::base::CachedProperty;
-using android::base::NoDestructor;
 
-static NoDestructor<std::mutex> log_mutex;
-static NoDestructor<CachedProperty> log_property GUARDED_BY(log_mutex)("debug.adbd.logging");
+[[clang::no_destroy]] static std::mutex log_mutex;
+[[clang::no_destroy]] static CachedProperty log_property GUARDED_BY(log_mutex)("debug.adbd.logging");
 static std::optional<LogStatus> cached_log_status GUARDED_BY(log_mutex);
 
-static NoDestructor<CachedProperty> persist_log_property
+[[clang::no_destroy]] static CachedProperty persist_log_property
         GUARDED_BY(log_mutex)("persist.debug.adbd.logging");
 static std::optional<LogStatus> cached_persist_log_status GUARDED_BY(log_mutex);
 
@@ -61,10 +59,10 @@ static LogStatus ParseLogStatus(std::string_view str) {
     return result;
 }
 
-static LogStatus GetLogStatus(android::base::CachedProperty* property,
+static LogStatus GetLogStatus(android::base::CachedProperty& property,
                               std::optional<LogStatus>* cached_status) REQUIRES(log_mutex) {
     bool changed;
-    const char* value = property->Get(&changed);
+    const char* value = property.Get(&changed);
     if (changed || !*cached_status) {
         *cached_status = ParseLogStatus(value);
     }
@@ -73,9 +71,9 @@ static LogStatus GetLogStatus(android::base::CachedProperty* property,
 
 namespace adb {
 bool is_logging_enabled(LogType type) {
-    std::lock_guard<std::mutex> lock(*log_mutex);
-    return GetLogStatus(log_property.get(), &cached_log_status)[type] ||
-           GetLogStatus(persist_log_property.get(), &cached_persist_log_status)[type];
+    std::lock_guard<std::mutex> lock(log_mutex);
+    return GetLogStatus(log_property, &cached_log_status)[type] ||
+           GetLogStatus(persist_log_property, &cached_persist_log_status)[type];
 }
 }  // namespace adb
 

@@ -103,6 +103,8 @@ extern const char* const kFeatureSendRecv2DryRunSend;
 extern const char* const kFeatureDelayedAck;
 // adbd supports `dev-raw` service
 extern const char* const kFeatureDevRaw;
+// support for `auto-setup-adb-over-wifi`, allowing pairing from USB without user intervention.
+extern const char* const kFeatureAutoSetupAdbOverWifi;
 
 TransportId NextTransportId();
 
@@ -169,6 +171,9 @@ struct BlockingConnection {
 
     // Terminate a connection, and reset it.
     virtual void Reset() = 0;
+
+    virtual uint64_t NegotiatedSpeedMbps() { return 0; }
+    virtual uint64_t MaxSpeedMbps() { return 0; }
 };
 
 struct BlockingConnectionAdapter : public Connection {
@@ -183,6 +188,9 @@ struct BlockingConnectionAdapter : public Connection {
     virtual bool DoTlsHandshake(RSA* key, std::string* auth_key) override final;
 
     virtual void Reset() override final;
+
+    virtual uint64_t NegotiatedSpeedMbps() override { return underlying_->NegotiatedSpeedMbps(); }
+    virtual uint64_t MaxSpeedMbps() override { return underlying_->MaxSpeedMbps(); }
 
   private:
     void StartReadThread() REQUIRES(mutex_);
@@ -364,9 +372,8 @@ class atransport : public enable_weak_from_this<atransport> {
 
     bool has_feature(const std::string& feature) const;
 
-    bool SupportsDelayedAck() const {
-        return delayed_ack_;
-    }
+    bool SupportsDelayedAck() const { return delayed_ack_; }
+    void SetDelayedAck(bool enable) { delayed_ack_ = enable; }
 
     // Loads the transport's feature set from the given string.
     void SetFeatures(const std::string& features_string);
@@ -536,7 +543,7 @@ bool register_socket_transport(unique_fd s, std::string transport_name, int port
 bool check_header(apacket* p, atransport* t);
 
 void close_usb_devices(bool reset = false);
-void close_usb_devices(std::function<bool(const atransport*)> predicate, bool reset = false);
+void close_devices(std::function<bool(const atransport*)> predicate, bool reset = false);
 
 void send_packet(apacket* p, atransport* t);
 

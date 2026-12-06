@@ -88,6 +88,7 @@ void start_device_log() {
 #endif
 
 int adb_trace_mask;
+android::base::LogSeverity adb_trace_severity[NUM_TRACES];
 
 std::string get_trace_setting() {
 #if ADB_HOST || !defined(__ANDROID__)
@@ -107,11 +108,8 @@ std::string get_trace_setting() {
 //
 // adb's trace setting comes from the ADB_TRACE environment variable, whereas
 // adbd's comes from the system property persist.adb.trace_mask.
-static void setup_trace_mask() {
-    const std::string trace_setting = get_trace_setting();
-    if (trace_setting.empty()) {
-        return;
-    }
+void parse_trace_setting(const std::string& trace_setting) {
+    adb_trace_mask = 0;
 
     // LINT.IfChange
     std::unordered_map<std::string, int> trace_flags = {
@@ -146,9 +144,30 @@ static void setup_trace_mask() {
 
     std::vector<std::string> elements = android::base::Split(trace_setting, ", ");
     for (const auto& elem : elements) {
-        const auto& flag = trace_flags.find(elem);
+        std::vector<std::string> tag_severity = android::base::Split(elem, ":");
+        const std::string& tag_name = tag_severity[0];
+        android::base::LogSeverity severity = android::base::DEBUG;
+
+        if (tag_severity.size() > 1) {
+            const std::string& sev_str = tag_severity[1];
+            if (sev_str == "v") {
+                severity = android::base::VERBOSE;
+            } else if (sev_str == "d") {
+                severity = android::base::DEBUG;
+            } else if (sev_str == "i") {
+                severity = android::base::INFO;
+            } else if (sev_str == "w") {
+                severity = android::base::WARNING;
+            } else if (sev_str == "e") {
+                severity = android::base::ERROR;
+            } else {
+                LOG(ERROR) << "Unknown trace severity for tag " << tag_name << ": " << sev_str;
+            }
+        }
+
+        const auto& flag = trace_flags.find(tag_name);
         if (flag == trace_flags.end()) {
-            LOG(ERROR) << "Unknown trace flag: " << elem;
+            LOG(ERROR) << "Unknown trace flag: " << tag_name;
             continue;
         }
 
@@ -156,15 +175,28 @@ static void setup_trace_mask() {
             // -1 is used for the special values "1" and "all" that enable all
             // tracing.
             adb_trace_mask = ~0;
+            for (int i = 0; i < NUM_TRACES; ++i) {
+                adb_trace_severity[i] = severity;
+            }
             break;
         } else {
             adb_trace_mask |= 1 << flag->second;
+            adb_trace_severity[flag->second] = severity;
         }
     }
 
     if (adb_trace_mask != 0) {
         android::base::SetMinimumLogSeverity(android::base::VERBOSE);
     }
+}
+
+static void setup_trace_mask() {
+    const std::string trace_setting = get_trace_setting();
+    if (trace_setting.empty()) {
+        return;
+    }
+
+    parse_trace_setting(trace_setting);
 }
 
 void adb_trace_init(char** argv) {
@@ -198,9 +230,11 @@ void adb_trace_init(char** argv) {
 
     setup_trace_mask();
 
-    VLOG(ADB) << adb_version();
+    DLOG(ADB) << adb_version();
 }
 
-void adb_trace_enable(AdbTrace trace_tag) {
+void adb_trace_enable(AdbTrace trace_tag, android::base::LogSeverity severity) {
     adb_trace_mask |= (1 << trace_tag);
+    adb_trace_severity[trace_tag] = severity;
+    android::base::SetMinimumLogSeverity(android::base::VERBOSE);
 }

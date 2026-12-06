@@ -52,7 +52,7 @@ std::unordered_map<std::string, std::string> ServiceInfo::ParseTxt(
         std::string skv = std::string(in_kv.begin(), in_kv.end());
         auto [valid, key, value] = ParseTxtKeyValue(skv);
         if (!valid) {
-            VLOG(MDNS) << "Bad TXT value '" << skv << "'";
+            DLOG(MDNS) << "Bad TXT value '" << skv << "'";
             continue;
         }
         kv[key] = value;
@@ -69,7 +69,7 @@ static std::string fq_name(const ServiceInfo& si) {
 
 void DiscoveredServices::ServiceCreated(const ServiceInfo& service_info) {
     std::lock_guard lock(services_mutex_);
-    VLOG(MDNS) << "Service created " << service_info;
+    DLOG(MDNS) << "Service created " << service_info;
     services_[fq_name(service_info)] = service_info;
 }
 
@@ -109,7 +109,7 @@ bool DiscoveredServices::ServiceUpdated(const ServiceInfo& service_info) {
     }
 
     if (updated) {
-        VLOG(MDNS) << "Service update " << service_info;
+        DLOG(MDNS) << "Service update " << service_info;
     }
 
     return updated;
@@ -117,7 +117,7 @@ bool DiscoveredServices::ServiceUpdated(const ServiceInfo& service_info) {
 
 void DiscoveredServices::ServiceDeleted(const ServiceInfo& service_info) {
     std::lock_guard lock(services_mutex_);
-    VLOG(MDNS) << "Service deleted " << service_info;
+    DLOG(MDNS) << "Service deleted " << service_info;
     services_.erase(fq_name(service_info));
 }
 

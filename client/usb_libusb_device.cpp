@@ -96,14 +96,14 @@ void LibUsbDevice::CloseDevice() {
 }
 
 bool LibUsbDevice::Write(apacket* packet) {
-    VLOG(USB) << "Write " << command_to_string(packet->msg.command)
+    DLOG(USB) << "Write " << command_to_string(packet->msg.command)
               << " payload=" << packet->msg.data_length;
     int transferred;
     int data_size = sizeof(packet->msg);
     auto r = libusb_bulk_transfer(device_handle_, write_endpoint_, (unsigned char*)&packet->msg,
                                   data_size, &transferred, 0);
     if ((r != 0) || (transferred != data_size)) {
-        VLOG(USB) << "LibUsbDevice::Write failed at header " << libusb_error_name(r);
+        DLOG(USB) << "LibUsbDevice::Write failed at header " << libusb_error_name(r);
         return false;
     }
 
@@ -114,12 +114,12 @@ bool LibUsbDevice::Write(apacket* packet) {
     r = libusb_bulk_transfer(device_handle_, write_endpoint_,
                              (unsigned char*)packet->payload.data(), data_size, &transferred, 0);
     if ((r != 0) || (transferred != data_size)) {
-        VLOG(USB) << "LibUsbDevice::Write failed at payload " << libusb_error_name(r);
+        DLOG(USB) << "LibUsbDevice::Write failed at payload " << libusb_error_name(r);
         return false;
     }
 
     if ((data_size & zlp_mask_) == 0) {
-        VLOG(USB) << "Sending zlp (payload_size=" << data_size
+        DLOG(USB) << "Sending zlp (payload_size=" << data_size
                   << ", endpoint_size=" << out_endpoint_size_
                   << ", modulo=" << data_size % out_endpoint_size_ << ")";
         libusb_bulk_transfer(device_handle_, write_endpoint_,
@@ -130,16 +130,16 @@ bool LibUsbDevice::Write(apacket* packet) {
 }
 
 bool LibUsbDevice::Read(apacket* packet) {
-    VLOG(USB) << "LibUsbDevice Read()";
+    DLOG(USB) << "LibUsbDevice Read()";
     int transferred;
     int data_size = sizeof(packet->msg);
     auto r = libusb_bulk_transfer(device_handle_, read_endpoint_, (unsigned char*)&packet->msg,
                                   data_size, &transferred, 0);
     if ((r != 0) || (transferred != data_size)) {
-        VLOG(USB) << "LibUsbDevice::READ failed at header " << libusb_error_name(r);
+        DLOG(USB) << "LibUsbDevice::READ failed at header " << libusb_error_name(r);
         return false;
     }
-    VLOG(USB) << "Read " << command_to_string(packet->msg.command)
+    DLOG(USB) << "Read " << command_to_string(packet->msg.command)
               << " header, now expecting=" << packet->msg.data_length;
     if (packet->msg.data_length == 0) {
         packet->payload.resize(0);
@@ -151,10 +151,10 @@ bool LibUsbDevice::Read(apacket* packet) {
     r = libusb_bulk_transfer(device_handle_, read_endpoint_, (unsigned char*)packet->payload.data(),
                              data_size, &transferred, 0);
     if ((r != 0) || (transferred != data_size)) {
-        VLOG(USB) << "LibUsbDevice::READ failed at payload << " << libusb_error_name(r);
+        DLOG(USB) << "LibUsbDevice::READ failed at payload << " << libusb_error_name(r);
         return false;
     }
-    VLOG(USB) << "Read " << command_to_string(packet->msg.command) << " got =" << transferred;
+    DLOG(USB) << "Read " << command_to_string(packet->msg.command) << " got =" << transferred;
 
     return true;
 }
@@ -203,15 +203,6 @@ bool LibUsbDevice::FindAdbInterface() {
         return false;
     }
 
-    if (device_desc->bDeviceClass != LIBUSB_CLASS_PER_INTERFACE &&
-        device_desc->bDeviceClass != LIBUSB_CLASS_MISCELLANEOUS) {
-        // Assume that all Android devices have the device class set to per interface or
-        // miscellaneous.
-        VLOG(USB) << "skipping device with incorrect class '" << device_desc->bDeviceClass
-                  << "' at " << device_address_;
-        return false;
-    }
-
     libusb_config_descriptor* config;
     int rc = libusb_get_active_config_descriptor(device_, &config);
     if (rc != 0) {
@@ -236,12 +227,12 @@ bool LibUsbDevice::FindAdbInterface() {
         const libusb_interface_descriptor& interface_desc = interface.altsetting[0];
         if (!is_adb_interface(interface_desc.bInterfaceClass, interface_desc.bInterfaceSubClass,
                               interface_desc.bInterfaceProtocol)) {
-            VLOG(USB) << "skipping non-adb interface at " << device_address_ << " (interface "
+            DLOG(USB) << "skipping non-adb interface at " << device_address_ << " (interface "
                       << interface_num << ")";
             continue;
         }
 
-        VLOG(USB) << "found potential adb interface at " << device_address_ << " (interface "
+        DLOG(USB) << "found potential adb interface at " << device_address_ << " (interface "
                   << interface_num << ")";
 
         bool found_in = false;
@@ -250,7 +241,7 @@ bool LibUsbDevice::FindAdbInterface() {
             const auto& endpoint_desc = interface_desc.endpoint[endpoint_num];
             const uint8_t endpoint_addr = endpoint_desc.bEndpointAddress;
             const uint8_t endpoint_attr = endpoint_desc.bmAttributes;
-            VLOG(USB) << "Scanning endpoint=" << endpoint_num
+            DLOG(USB) << "Scanning endpoint=" << endpoint_num
                       << ", addr=" << std::format("{:#02x}", endpoint_addr)
                       << ", attr=" << std::format("{:#02x}", endpoint_attr);
 
@@ -263,7 +254,7 @@ bool LibUsbDevice::FindAdbInterface() {
             if (endpoint_is_output(endpoint_addr) && !found_out) {
                 found_out = true;
                 out_endpoint_size_ = endpoint_desc.wMaxPacketSize;
-                VLOG(USB) << "Device " << GetSerial()
+                DLOG(USB) << "Device " << GetSerial()
                           << " uses wMaxPacketSize=" << out_endpoint_size_;
                 zlp_mask_ = out_endpoint_size_ - 1;
                 bulk_out = endpoint_addr;
@@ -285,7 +276,7 @@ bool LibUsbDevice::FindAdbInterface() {
             found_adb = true;
             break;
         } else {
-            VLOG(USB) << "rejecting potential adb interface at " << device_address_ << "(interface "
+            DLOG(USB) << "rejecting potential adb interface at " << device_address_ << "(interface "
                       << interface_num << "): missing bulk endpoints "
                       << "(found_in = " << found_in << ", found_out = " << found_out << ")";
         }
@@ -294,7 +285,7 @@ bool LibUsbDevice::FindAdbInterface() {
     libusb_free_config_descriptor(config);
 
     if (!found_adb) {
-        VLOG(USB) << "ADB interface missing endpoints: bulk_out=" << bulk_out
+        DLOG(USB) << "ADB interface missing endpoints: bulk_out=" << bulk_out
                   << " and bulk_in=" << bulk_in;
         return false;
     }
@@ -303,7 +294,7 @@ bool LibUsbDevice::FindAdbInterface() {
     write_endpoint_ = bulk_out;
     read_endpoint_ = bulk_in;
 
-    VLOG(USB) << "Found ADB interface=" << interface_num_
+    DLOG(USB) << "Found ADB interface=" << interface_num_
               << " bulk_in=" << std::format("{:#02x}", bulk_in)
               << " bulk_out=" << std::format("{:#02x}", bulk_out);
     return true;
@@ -324,7 +315,7 @@ bool LibUsbDevice::RetrieveSerial() {
         LOG(WARNING) << "received empty serial from device at " << device_address_;
         return false;
     } else if (rc < 0) {
-        VLOG(USB) << "failed to get serial from device " << device_address_ << " :"
+        DLOG(USB) << "failed to get serial from device " << device_address_ << " :"
                   << libusb_error_name(rc);
         return false;
     }
@@ -335,19 +326,19 @@ bool LibUsbDevice::RetrieveSerial() {
 // Clear halt condition for endpoints
 void LibUsbDevice::ClearEndpoints() {
     if (device_handle_ == nullptr) {
-        VLOG(USB) << "cannot clear device endpoints, invalid device handle";
+        DLOG(USB) << "cannot clear device endpoints, invalid device handle";
         return;
     }
 
     if (!interface_claimed_) {
-        VLOG(USB) << "cannot clear device endpoints, adb interface not claimed";
+        DLOG(USB) << "cannot clear device endpoints, adb interface not claimed";
         return;
     }
 
     for (uint8_t endpoint : {read_endpoint_, write_endpoint_}) {
         int rc = libusb_clear_halt(device_handle_, endpoint);
         if (rc != 0) {
-            VLOG(USB) << "failed to clear halt on device " << serial_ << " endpoint "
+            DLOG(USB) << "failed to clear halt on device " << serial_ << " endpoint "
                       << StringPrintf("%#x", endpoint) << ": " << libusb_error_name(rc);
         }
     }
@@ -449,13 +440,13 @@ void LibUsbDevice::RetrieveSpeeds() {
 
 bool LibUsbDevice::OpenDeviceHandle() {
     if (device_handle_) {
-        VLOG(USB) << "device already open";
+        DLOG(USB) << "device already open";
         return true;
     }
 
     int rc = libusb_open(device_, &device_handle_);
     if (rc != 0) {
-        VLOG(USB) << "Unable to open device: " << GetSerial() << " :" << libusb_strerror(rc);
+        DLOG(USB) << "Unable to open device: " << GetSerial() << " :" << libusb_strerror(rc);
         return false;
     }
 
@@ -472,25 +463,25 @@ bool LibUsbDevice::OpenDeviceHandle() {
 }
 
 bool LibUsbDevice::ClaimInterface() {
-    VLOG(USB) << "ClaimInterface for " << GetSerial();
+    DLOG(USB) << "ClaimInterface for " << GetSerial();
     if (interface_claimed_) {
-        VLOG(USB) << "Interface already open";
+        DLOG(USB) << "Interface already open";
         return true;
     }
 
     if (!FindAdbInterface()) {
-        VLOG(USB) << "Unable to open interface for " << GetSerial();
+        DLOG(USB) << "Unable to open interface for " << GetSerial();
         return false;
     }
 
     int rc = libusb_claim_interface(device_handle_, interface_num_);
     if (rc != 0) {
-        VLOG(USB) << "failed to claim adb interface for device " << serial_.c_str() << ":"
+        DLOG(USB) << "failed to claim adb interface for device " << serial_.c_str() << ":"
                   << libusb_error_name(rc);
         return false;
     }
 
-    VLOG(USB) << "Claimed interface for " << GetSerial() << ", "
+    DLOG(USB) << "Claimed interface for " << GetSerial() << ", "
               << StringPrintf("bulk_in = %#x, bulk_out = %#x", read_endpoint_, write_endpoint_);
     interface_claimed_ = true;
     return true;
@@ -498,16 +489,16 @@ bool LibUsbDevice::ClaimInterface() {
 
 bool LibUsbDevice::Open() {
     if (!OpenDeviceHandle()) {
-        VLOG(USB) << "Unable to attach, cannot open device";
+        DLOG(USB) << "Unable to attach, cannot open device";
         return false;
     }
 
     if (!ClaimInterface()) {
-        VLOG(USB) << "failed to claim interface " << GetSerial();
+        DLOG(USB) << "failed to claim interface " << GetSerial();
         return false;
     }
 
-    VLOG(USB) << "Attached device " << GetSerial();
+    DLOG(USB) << "Attached device " << GetSerial();
     return true;
 }
 

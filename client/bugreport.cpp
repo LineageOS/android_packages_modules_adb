@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 
 #include "bugreport.h"
@@ -212,8 +210,9 @@ int Bugreport::DoIt(int argc, const char** argv) {
     int bugz_ver_major = 0, bugz_ver_minor = 0;
 
     if (status != 0 || bugz_version.empty()) {
-        D("'bugreportz' -v results: status=%d, stdout='%s', stderr='%s'", status,
-          bugz_output.c_str(), bugz_version.c_str());
+        DLOG(ADB) << android::base::StringPrintf(
+                "'bugreportz' -v results: status=%d, stdout='%s', stderr='%s'", status,
+                bugz_output.c_str(), bugz_version.c_str());
         if (argc == 1) {
             // Device does not support bugreportz: if called as 'adb bugreport', just falls out to
             // the flat-file version.

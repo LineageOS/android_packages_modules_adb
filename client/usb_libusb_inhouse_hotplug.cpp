@@ -58,7 +58,7 @@ void scan() {
     }
     rate_limiter.Tick();
 
-    VLOG(USB) << "inhouse USB scanning";
+    DLOG(USB) << "inhouse USB scanning";
     std::lock_guard<std::mutex> lock(known_devices_mutex);
 
     // First retrieve all connected devices and detect new ones.

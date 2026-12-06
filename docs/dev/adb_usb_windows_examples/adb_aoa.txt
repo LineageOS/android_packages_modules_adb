@@ -1,0 +1,261 @@
+
+    =========================== USB Port13 ===========================
+
+Connection Status        : 0x01 (Device is connected)
+Port Chain               : 2-13
+Properties               : 0x03
+ IsUserConnectable       : yes
+ PortIsDebugCapable      : yes
+ PortHasMultiCompanions  : no
+ PortConnectorIsTypeC    : no
+ConnectionIndex          : 0x0D (Port 13)
+CompanionIndex           : 0
+ CompanionHubSymLnk      : USB#ROOT_HUB30#4&7fc464a&0&0#{f18a0e88-c30c-11d0-8815-00a0c906bed8}
+ CompanionPortNumber     : 0x05 (Port 5)
+ -> CompanionPortChain   : 2-5
+
+      ========================== Summary =========================
+Vendor ID                : 0x18D1 (Google LLC)
+Product ID               : 0x4EE7
+Manufacturer String      : "Google"
+Product String           : "Pixel 9 Pro XL"
+Serial                   : "43081FDAS000VS"
+USB Version              : 3.2 Gen 1 (aka USB 3.0 - 5 Gbit/s)
+Port maximum Speed       : SuperSpeed
+Device maximum Speed     : SuperSpeed
+Device Connection Speed  : SuperSpeed
+Self powered             : no
+Demanded Current         : 896 mA
+Used Endpoints           : 5
+
+      ======================== USB Device ========================
+
+        +++++++++++++++++ Device Information ++++++++++++++++++
+Device Description       : Android Composite ADB Interface
+BusReported Device Desc  : Pixel 9 Pro XL
+Device Path 1            : \\?\USB#VID_18D1&PID_4EE7#43081FDAS000VS#{a5dcbf10-6530-11d2-901f-00c04fb951ed} (GUID_DEVINTERFACE_USB_DEVICE)
+Device Path 2            : \\?\USB#VID_18D1&PID_4EE7#43081FDAS000VS#{dee824ef-729b-4a0e-9c14-b7117d33a817} (GUID_DEVINTERFACE_WINUSB)
+Device Path 3            : \\?\USB#VID_18D1&PID_4EE7#43081FDAS000VS#{f72fe0d4-cbcb-407d-8814-9ed673d0dd6b} (ANDROID_USB_CLASS_ID)
+Kernel Name              : \Device\USBPDO-6
+Device ID                : USB\VID_18D1&PID_4EE7\43081FDAS000VS
+Hardware IDs             : USB\VID_18D1&PID_4EE7&REV_0612 USB\VID_18D1&PID_4EE7
+Driver KeyName           : {3f966bd9-fa04-4ec5-991c-d326973b2b0e}\0001
+Driver                   : \SystemRoot\System32\drivers\WinUSB.SYS (Version: 10.0.22621.2506  Date: 2025-07-05  Company: Microsoft Corporation)
+Driver Inf               : C:\Windows\inf\oem23.inf
+Legacy BusType           : PNPBus
+Class                    : AndroidUsbDeviceClass
+Class GUID               : {3f966bd9-fa04-4ec5-991c-d326973b2b0e}
+Service                  : WinUSB
+Enumerator               : USB
+Location Info            : Port_#0013.Hub_#0001
+Address                  : 13
+Location IDs             : PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(13), ACPI(_SB_)#ACPI(PC00)#ACPI(XHCI)#ACPI(RHUB)#ACPI(SS01)
+Container ID             : {a840cfca-6893-5c26-bc9a-2daa9f17c96c}
+Manufacturer Info        : LeMobile
+Capabilities             : 0x14 (Removable, UniqueID)
+Status                   : 0x0180600A (DN_DRIVER_LOADED, DN_STARTED, DN_DISABLEABLE, DN_REMOVABLE, DN_NT_ENUMERATOR, DN_NT_DRIVER)
+First Install Date       : 2026-04-27 11:34:40
+Last Arrival Date        : 2026-06-08 13:27:42
+EnhancedPowerMgmtEnabled : 0
+Power State              : D0 (supported: D0, D3, wake from D0)
+
+        +++++++++++++++++ Registry USB Flags +++++++++++++++++
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\usbflags\18D14EE70612
+ osvc                    : REG_BINARY 01 01
+ SkipContainerIdQuery    : REG_BINARY 01 00
+
+        ---------------- Connection Information ---------------
+Connection Index         : 0x0D (Port 13)
+Connection Status        : 0x01 (DeviceConnected)
+Current Config Value     : 0x01 (Configuration 1)
+Device Address           : 0x2B (43)
+Is Hub                   : 0x00 (no)
+Device Bus Speed         : 0x02 (High-Speed) -> not true, see below in Connection Information V2
+Number of open Pipes     : 0x04 (4 pipes to data endpoints)
+Pipe[0]                  : EndpointID=1  Direction=OUT  ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+Pipe[1]                  : EndpointID=1  Direction=IN   ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+Pipe[2]                  : EndpointID=2  Direction=OUT  ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+Pipe[3]                  : EndpointID=2  Direction=IN   ScheduleOffset=0  Type=Bulk  wMaxPacketSize=0x400   bInterval=0
+
+        --------------- Connection Information V2 -------------
+Connection Index         : 0x0D (13)
+Length                   : 0x10 (16 bytes)
+SupportedUsbProtocols    : 0x04
+ Usb110                  : 0 (no, port not supports USB 1.1) -> but Companion Port 2-5 does
+ Usb200                  : 0 (no, port not supports USB 2.0) -> but Companion Port 2-5 does
+ Usb300                  : 1 (yes, port supports USB 3.0)
+ ReservedMBZ             : 0x00
+Flags                    : 0x03
+ DevIsOpAtSsOrHigher     : 1 (Device is operating at SuperSpeed or higher)
+ DevIsSsCapOrHigher      : 1 (Device is SuperSpeed capable or higher)
+ DevIsOpAtSsPlusOrHigher : 0 (Device is not operating at SuperSpeedPlus or higher)
+ DevIsSsPlusCapOrHigher  : 0 (Device is not SuperSpeedPlus capable or higher)
+ ReservedMBZ             : 0x00
+
+    ---------------------- Device Descriptor ----------------------
+bLength                  : 0x12 (18 bytes)
+bDescriptorType          : 0x01 (Device Descriptor)
+bcdUSB                   : 0x320 (USB Version 3.2)
+bDeviceClass             : 0x00 (defined by the interface descriptors)
+bDeviceSubClass          : 0x00
+bDeviceProtocol          : 0x00
+bMaxPacketSize0          : 0x09 (9 bytes)
+idVendor                 : 0x18D1 (Google LLC)
+idProduct                : 0x4EE7
+bcdDevice                : 0x0612
+iManufacturer            : 0x01 (String Descriptor 1)
+ Language 0x0409         : "Google"
+iProduct                 : 0x02 (String Descriptor 2)
+ Language 0x0409         : "Pixel 9 Pro XL"
+iSerialNumber            : 0x03 (String Descriptor 3)
+ Language 0x0409         : "43081FDAS000VS"
+bNumConfigurations       : 0x01 (1 Configuration)
+
+    ------------------ Configuration Descriptor -------------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x02 (Configuration Descriptor)
+wTotalLength             : 0x004F (79 bytes)
+bNumInterfaces           : 0x02 (2 Interfaces)
+bConfigurationValue      : 0x01 (Configuration 1)
+iConfiguration           : 0x00 (No String Descriptor)
+bmAttributes             : 0x80
+ D7: Reserved, set 1     : 0x01
+ D6: Self Powered        : 0x00 (no)
+ D5: Remote Wakeup       : 0x00 (no)
+ D4..0: Reserved, set 0  : 0x00
+MaxPower                 : 0x70 (896 mA)
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x00 (Interface 0)
+bAlternateSetting        : 0x00
+bNumEndpoints            : 0x02 (2 Endpoints)
+bInterfaceClass          : 0xFF (Vendor Specific)
+bInterfaceSubClass       : 0xFF
+bInterfaceProtocol       : 0xFF
+iInterface               : 0x04 (String Descriptor 4)
+ Language 0x0409         : "Android Control Interface"
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x01 (Direction=OUT EndpointID=1)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x06 (up to 7 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x81 (Direction=IN EndpointID=1)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x06 (up to 7 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+        ---------------- Interface Descriptor -----------------
+bLength                  : 0x09 (9 bytes)
+bDescriptorType          : 0x04 (Interface Descriptor)
+bInterfaceNumber         : 0x01 (Interface 1)
+bAlternateSetting        : 0x00
+bNumEndpoints            : 0x02 (2 Endpoints)
+bInterfaceClass          : 0xFF (Vendor Specific)
+bInterfaceSubClass       : 0x42
+bInterfaceProtocol       : 0x01
+iInterface               : 0x05 (String Descriptor 5)
+ Language 0x0409         : "ADB Interface"
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x02 (Direction=OUT EndpointID=2)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x04 (up to 5 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+        ----------------- Endpoint Descriptor -----------------
+bLength                  : 0x07 (7 bytes)
+bDescriptorType          : 0x05 (Endpoint Descriptor)
+bEndpointAddress         : 0x82 (Direction=IN EndpointID=2)
+bmAttributes             : 0x02 (TransferType=Bulk)
+wMaxPacketSize           : 0x0400 (max 1024 bytes)
+bInterval                : 0x00 (never NAKs)
+
+        ------ SuperSpeed Endpoint Companion Descriptor -------
+bLength                  : 0x06 (6 bytes)
+bDescriptorType          : 0x30 (SuperSpeed Endpoint Companion Descriptor)
+bMaxBurst                : 0x04 (up to 5 packets per burst)
+bmAttributes             : 0x00 (The bulk endpoint does not define streams)
+wBytesPerInterval        : 0x0000
+
+      ---------- Binary Object Store (BOS) Descriptor -----------
+bLength                  : 0x05 (5 bytes)
+bDescriptorType          : 0x0F (Binary Object Store)
+wTotalLength             : 0x000F (15 bytes)
+bNumDeviceCaps           : 0x01
+
+        ----- SuperSpeed USB Device Capability Descriptor -----
+bLength                  : 0x0A (10 bytes)
+bDescriptorType          : 0x10 (Device Capability Descriptor)
+bDevCapabilityType       : 0x03 (SuperSpeed USB Device Capability)
+bmAttributes             : 0x00
+ Bit 0 Reserved          : 0x00
+ Bit 1 LTM Capable       : 0x00 (no)
+ Bit 7:2 Reserved        : 0x00
+wSpeedsSupported         : 0x0F (Low-Speed, Full-Speed, High-Speed, SuperSpeed)
+bFunctionalitySupport    : 0x01 (lowest speed with all the functionality is 'Full-Speed')
+bU1DevExitLat            : 0x00   (0 µs)
+wU2DevExitLat            : 0x0000 (0 µs)
+
+      -------------------- String Descriptors -------------------
+             ------ String Descriptor 0 ------
+bLength                  : 0x04 (4 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language ID[0]           : 0x0409 (English - United States)
+             ------ String Descriptor 1 ------
+bLength                  : 0x0E (14 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Google"
+             ------ String Descriptor 2 ------
+bLength                  : 0x1E (30 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Pixel 9 Pro XL"
+             ------ String Descriptor 3 ------
+bLength                  : 0x1E (30 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "43081FDAS000VS"
+             ------ String Descriptor 4 ------
+bLength                  : 0x34 (52 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "Android Control Interface"
+             ------ String Descriptor 5 ------
+bLength                  : 0x1C (28 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+Language 0x0409          : "ADB Interface"
+             -- MSFT String Descriptor 0xEE --
+bLength                  : 0x12 (18 bytes)
+bDescriptorType          : 0x03 (String Descriptor)
+qwSignature Lang 0x0000  : "MSFT100"
+bMS_VendorCode           : 0x01 (GET_MS_DESCRIPTOR=0x01)
+bPad                     : 0x00

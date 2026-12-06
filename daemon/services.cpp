@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SERVICES
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -40,11 +38,17 @@
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <android-base/unique_fd.h>
+#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+#include <com_android_adbd_flags.h>
+#endif
 #include <cutils/android_reboot.h>
 #include <cutils/sockets.h>
 #include <log/log_properties.h>
 
+#include <adbd_auth.h>
+#include <adbd_auth.pb.h>
 #include "adb.h"
+#include "adb_auth.h"
 #include "adb_io.h"
 #include "adb_unique_fd.h"
 #include "adb_utils.h"
@@ -58,6 +62,7 @@
 #include "daemon/framebuffer_service.h"
 #include "daemon/jdwp_service.h"
 #include "daemon/logging.h"
+#include "daemon/mdns.h"
 #include "daemon/restart_service.h"
 #include "daemon/shell_service.h"
 
@@ -65,6 +70,33 @@ void reconnect_service(unique_fd fd, atransport* t) {
     WriteFdExactly(fd.get(), "done");
     kick_transport(t);
 }
+
+#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+
+static void auto_setup_adb_over_wifi_service(unique_fd fd, atransport* t) {
+    if (!t || t->auth_key.empty()) {
+        SendFail(fd, "Unauthorized USB connection or missing public key.");
+        return;
+    }
+    // Signal framework to add the key and start the TLS server & mDNS
+    if (__builtin_available(android 38, *)) {
+        adb::proto::AdbdToFrameworkMessage packet;
+        packet.mutable_auto_setup_adb_over_wifi()->set_public_key(t->auth_key);
+        uint64_t id = send_message_to_framework(packet);
+        if (id == 0) {
+            SendFail(fd, "Failed to setup adb over Wi-Fi.");
+            return;
+        }
+    } else {
+        SendFail(fd, "Auto setup adb over Wi-Fi is not supported on this device.");
+        return;
+    }
+
+    std::string guid = ReadDeviceGuid();
+    SendProtocolString(fd.get(), guid);
+}
+
+#endif
 
 unique_fd reverse_service(std::string_view command, atransport* transport) {
     // TODO: Switch handle_forward_request to std::string_view.
@@ -75,7 +107,7 @@ unique_fd reverse_service(std::string_view command, atransport* transport) {
         PLOG(ERROR) << "cannot create service socket pair.";
         return unique_fd{};
     }
-    VLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
+    DLOG(SERVICES) << "service socketpair: " << s[0] << ", " << s[1];
     if (!handle_forward_request(str.c_str(), transport, s[1])) {
         SendFail(s[1], "not a reverse forwarding command");
     }
@@ -287,6 +319,12 @@ unique_fd daemon_service_to_fd(std::string_view name, atransport* transport) {
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
     if (name.starts_with("abb:") || name.starts_with("abb_exec:")) {
         return execute_abb_command(name);
+    } else if (name == kAutoSetupAdbOverWifiService) {
+        if (com_android_adbd_flags_support_auto_setup_adb_over_wifi()) {
+            return create_service_thread(
+                    "auto-setup-adb-over-wifi-thread",
+                    std::bind(auto_setup_adb_over_wifi_service, std::placeholders::_1, transport));
+        }
     }
 #endif
 
