@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SERVICES
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -65,7 +63,7 @@ unique_fd create_service_thread(const char* service_name, std::function<void(uni
         printf("cannot create service socket pair\n");
         return unique_fd();
     }
-    D("socketpair: (%d,%d)", s[0], s[1]);
+    DLOG(SERVICES) << android::base::StringPrintf("socketpair: (%d,%d)", s[0], s[1]);
 
 #if !ADB_HOST
     if (strcmp(service_name, "sync") == 0) {
@@ -78,7 +76,7 @@ unique_fd create_service_thread(const char* service_name, std::function<void(uni
 
     std::thread(service_bootstrap_func, service_name, func, unique_fd(s[1])).detach();
 
-    D("service thread started, %d:%d", s[0], s[1]);
+    DLOG(SERVICES) << android::base::StringPrintf("service thread started, %d:%d", s[0], s[1]);
     return unique_fd(s[0]);
 }
 
@@ -159,7 +157,7 @@ static void connect_service(unique_fd fd, std::string host) {
 static void pair_service(unique_fd fd, std::string host, std::string password) {
     std::string response;
     adb_wifi_pair_device(host, password, response);
-    VLOG(MDNS) << "Pairing response: '" << response << "'";
+    DLOG(MDNS) << "Pairing response: '" << response << "'";
     if (android::base::StartsWith(response, "Successful")) {
         SendProtocolString(fd.get(), response);
     } else {
@@ -261,7 +259,7 @@ static void wait_service(unique_fd fd, std::string serial, TransportId transport
 
 static void list_mdns_known_hosts(const unique_fd& fd) {
     std::string response;
-    android::base::ReadFileToString(known_wifi_hosts_file.KeyStorePath(), &response);
+    android::base::ReadFileToString(GetKnownWifiHostsFile().KeyStorePath(), &response);
     SendProtocolString(fd.get(), response);
 }
 

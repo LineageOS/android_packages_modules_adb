@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 
 #include <signal.h>
@@ -37,6 +35,7 @@
 #include "adb_mdns.h"
 #include "adb_utils.h"
 #include "client/adb_wifi.h"
+#include "client/adbusb/adb_usb_connection.h"
 #include "client/mdns_utils.h"
 #include "client/transport_client.h"
 #include "client/usb.h"
@@ -73,7 +72,11 @@ void adb_server_cleanup() {
     //   3. usb_cleanup, to tear down the USB stack.
     close_smartsockets();
     kick_all_transports();
-    usb_cleanup();
+    if (libadbusbconnection::is_enabled()) {
+        libadbusbconnection::cleanup();
+    } else {
+        usb_cleanup();
+    }
 }
 
 static void intentionally_leak() {
@@ -141,7 +144,11 @@ int adb_server_main(int is_daemon, const std::string& socket_spec, const char* o
         if (is_libusb_enabled()) {
             libusb::usb_init();
         } else {
-            usb_init();
+            if (libadbusbconnection::is_enabled()) {
+                libadbusbconnection::init();
+            } else {
+                usb_init();
+            }
         }
     } else {
         adb_notify_device_scan_complete();
@@ -237,7 +244,7 @@ int adb_server_main(int is_daemon, const std::string& socket_spec, const char* o
     }
 #endif
 
-    D("Event loop starting");
+    DLOG(ADB) << "Event loop starting";
     fdevent_loop();
     return 0;
 }

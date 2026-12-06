@@ -108,7 +108,13 @@ void pairing_server_destroy(PairingServerCtx* ctx) __INTRODUCED_IN(30);
 
 // Enum for features that can be checked with pairing_server_is_feature_supported.
 enum PairingServerFeature : uint32_t {
-    V2 = 0,  // Pairing server supports V2 APIs
+    // Feature V2 (kAdbPairingServerFeatureV2):
+    //
+    // Refers to the addition of the following APIs:
+    // - pairing_server_is_feature_supported
+    // - pairing_server_get_port
+    // - pairing_server_stop_listening
+    kAdbPairingServerFeatureV2 = 0,
 };
 
 // Returns true if the given feature is supported by the pairing server library.
@@ -119,7 +125,8 @@ __attribute__((weak)) bool pairing_server_is_feature_supported(enum PairingServe
 //
 // @param ctx the PairingServerCtx instance.
 // @return the port number the server is listening on, or 0 if not.
-__attribute__((weak)) uint16_t pairing_server_get_port(PairingServerCtx* ctx) __INTRODUCED_IN(37);
+__attribute__((weak)) uint16_t pairing_server_get_port(const PairingServerCtx* ctx)
+        __INTRODUCED_IN(37);
 
 // Stops the pairing server. If a callback was registered with #pairing_server_start,
 // it will be called upon the server stopping. This call will block until the server stops.

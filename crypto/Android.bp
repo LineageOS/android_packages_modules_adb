@@ -84,6 +84,5 @@ cc_library_static {
 
     static_libs: [
         "libadb_protos_static",
-        "libadb_sysdeps",
     ],
 }

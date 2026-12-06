@@ -18,13 +18,27 @@
 
 #include "adb_trace.h"
 
-NetlinkMessage::NetlinkMessage(const char* buffer, ssize_t len) {
-    VLOG(USB) << "\nNetlink: NEW MESSAGE";
+NetlinkUdevMessage::NetlinkUdevMessage(const char* buffer, ssize_t len) {
+    DLOG(USB) << "\nNetlink: NEW MESSAGE";
     if (len <= 0) {
         return;
     }
 
     const char* current_ptr = buffer;
+
+    // Sizes from udev_monitor_netlink_header (libudev-monitor.c).
+    constexpr int kUdevHeaderSize = 8;
+    constexpr int kUdevPayloadSize = 32;
+
+    // Bypass libudev binary headers if present
+    if (len > kUdevHeaderSize && memcmp(current_ptr, "libudev\0", kUdevHeaderSize) == 0) {
+        if (len > (kUdevHeaderSize + kUdevPayloadSize)) {
+            current_ptr += kUdevHeaderSize + kUdevPayloadSize;
+        } else {
+            return;
+        }
+    }
+
     const char* const end_ptr = buffer + len;
 
     while (current_ptr < end_ptr) {
@@ -45,17 +59,17 @@ NetlinkMessage::NetlinkMessage(const char* buffer, ssize_t len) {
             continue;
         }
 
-        VLOG(USB) << "Netlink: '" << key << "' = '" << value << "'";
+        DLOG(USB) << "Netlink: '" << key << "' = '" << value << "'";
         attrs_[std::move(key)] = std::move(value);
     }
 }
 
-std::string NetlinkMessage::attr(const std::string& key) const {
+std::string NetlinkUdevMessage::attr(const std::string& key) const {
     auto it = attrs_.find(key);
     return it != attrs_.end() ? it->second : "";
 }
 
-bool NetlinkMessage::has_attr(const std::string& key, std::string_view value) const {
+bool NetlinkUdevMessage::has_attr(const std::string& key, std::string_view value) const {
     auto it = attrs_.find(key);
     return it != attrs_.end() && it->second == value;
 }

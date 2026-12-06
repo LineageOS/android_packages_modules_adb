@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -32,6 +30,7 @@
 
 #include <android-base/logging.h>
 #include <android-base/macros.h>
+#include <android-base/parseint.h>
 #include <android-base/properties.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
@@ -58,6 +57,10 @@
 #include "daemon/mdns.h"
 #include "daemon/transport_daemon.h"
 #include "daemon/watchdog.h"
+
+#if (defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__))
+#include <com_android_adbd_flags.h>
+#endif
 
 #if defined(__ANDROID__)
 static const char* root_seclabel = nullptr;
@@ -185,7 +188,52 @@ static void drop_privileges() {
 }
 #endif
 
-static void setup_adb(const std::vector<std::string>& addrs) {
+static bool should_use_both_tcp_port_and_listen_addrs() {
+#if (defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__))
+    return com::android::adbd::flags::adbd_use_both_tcp_port_and_listen_addrs();
+#endif
+    return true;
+}
+
+std::vector<std::string> read_listen_addrs(bool is_usb) {
+    std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
+    std::vector<std::string> addrs;
+
+    if (prop_addr.empty() || should_use_both_tcp_port_and_listen_addrs()) {
+        std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
+        if (prop_port.empty()) {
+            prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
+        }
+
+#if !defined(__ANDROID__)
+        if (prop_port.empty() && getenv("ADBD_PORT")) {
+            prop_port = getenv("ADBD_PORT");
+        }
+#endif
+
+        int port;
+        if (android::base::ParseInt(prop_port, &port, 1, 65535)) {
+            DLOG(ADB) << android::base::StringPrintf("using tcp port=%d", port);
+            addrs.push_back(android::base::StringPrintf("tcp:%d", port));
+            addrs.push_back(android::base::StringPrintf("vsock:%d", port));
+        } else if (!is_usb && prop_addr.empty()) {
+            // Listen on default port.
+            addrs.push_back(
+                    android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+            addrs.push_back(
+                    android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
+        }
+    }
+
+    if (!prop_addr.empty()) {
+        std::vector<std::string> listen_addrs = android::base::Split(prop_addr, ",");
+        addrs.insert(addrs.end(), listen_addrs.begin(), listen_addrs.end());
+    }
+
+    return addrs;
+}
+
+static void start_socket_servers(const std::vector<std::string>& addrs) {
 #if defined(__ANDROID__)
     // Get the first valid port from addrs and register it with mDNS.
     int port = -1;
@@ -236,8 +284,8 @@ int adbd_main() {
     if (adb_external_storage != nullptr) {
         setenv("EXTERNAL_STORAGE", adb_external_storage, 1);
     } else {
-        D("Warning: ADB_EXTERNAL_STORAGE is not set.  Leaving EXTERNAL_STORAGE"
-          " unchanged.\n");
+        DLOG(ADB) << "Warning: ADB_EXTERNAL_STORAGE is not set.  Leaving EXTERNAL_STORAGE"
+                     " unchanged.";
     }
 
 #if defined(__ANDROID__)
@@ -263,55 +311,22 @@ int adbd_main() {
     }
 #endif
 
-    // If one of these properties is set, also listen on that port.
-    // If one of the properties isn't set and we couldn't listen on usb, listen
-    // on the default port.
-    std::vector<std::string> addrs;
-    std::string prop_addr = android::base::GetProperty("service.adb.listen_addrs", "");
-    if (prop_addr.empty()) {
-        std::string prop_port = android::base::GetProperty("service.adb.tcp.port", "");
-        if (prop_port.empty()) {
-            prop_port = android::base::GetProperty("persist.adb.tcp.port", "");
-        }
-
-#if !defined(__ANDROID__)
-        if (prop_port.empty() && getenv("ADBD_PORT")) {
-            prop_port = getenv("ADBD_PORT");
-        }
-#endif
-
-        int port;
-        if (sscanf(prop_port.c_str(), "%d", &port) == 1 && port > 0) {
-            D("using tcp port=%d", port);
-            // Listen on TCP and VSOCK port specified by service.adb.tcp.port property.
-            addrs.push_back(android::base::StringPrintf("tcp:%d", port));
-            addrs.push_back(android::base::StringPrintf("vsock:%d", port));
-            setup_adb(addrs);
-        } else if (!is_usb) {
-            // Listen on default port.
-            addrs.push_back(
-                    android::base::StringPrintf("tcp:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
-            addrs.push_back(
-                    android::base::StringPrintf("vsock:%d", DEFAULT_ADB_LOCAL_TRANSPORT_PORT));
-            setup_adb(addrs);
-        }
-    } else {
-        addrs = android::base::Split(prop_addr, ",");
-        setup_adb(addrs);
-    }
+    std::vector<std::string> addrs = read_listen_addrs(is_usb);
+    start_socket_servers(addrs);
 
     LOG(INFO) << "adbd started";
 
-    D("adbd_main(): pre init_jdwp()");
+    DLOG(ADB) << "adbd_main(): pre init_jdwp()";
     init_jdwp();
-    D("adbd_main(): post init_jdwp()");
+    DLOG(ADB) << "adbd_main(): post init_jdwp()";
 
-    D("Event loop starting");
+    DLOG(ADB) << "Event loop starting";
     fdevent_loop();
 
     return 0;
 }
 
+#if !defined(UNIT_TEST)
 int main(int argc, char** argv) {
 #if defined(__BIONIC__)
     // Set M_DECAY_TIME so that our allocations aren't immediately purged on free.
@@ -363,6 +378,7 @@ int main(int argc, char** argv) {
 
     adb_trace_init(argv);
 
-    D("Handling main()");
+    DLOG(ADB) << "Handling main()";
     return adbd_main();
 }
+#endif

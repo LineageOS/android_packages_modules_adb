@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG INCREMENTAL
-
 #include "incremental_utils.h"
 
 #include <algorithm>
@@ -320,12 +318,14 @@ static std::vector<int32_t> ZipPriorityBlocks(off64_t signerBlockOffset, Size fi
     HANDLE dupedHandle;
     if (!::DuplicateHandle(::GetCurrentProcess(), handle, ::GetCurrentProcess(), &dupedHandle, 0,
                            false, DUPLICATE_SAME_ACCESS)) {
-        D("%s failed at DuplicateHandle: %d", __func__, (int)::GetLastError());
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at DuplicateHandle: %d",
+                                                         __func__, (int)::GetLastError());
         return {};
     }
     int osfd = _open_osfhandle((intptr_t)dupedHandle, _O_RDONLY | _O_BINARY);
     if (osfd < 0) {
-        D("%s failed at _open_osfhandle: %d", __func__, errno);
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at _open_osfhandle: %d",
+                                                         __func__, errno);
         ::CloseHandle(handle);
         return {};
     }
@@ -335,7 +335,8 @@ static std::vector<int32_t> ZipPriorityBlocks(off64_t signerBlockOffset, Size fi
 #endif
     ZipArchiveHandle zip;
     if (OpenArchiveFd(osfd, "apk_fd", &zip, transferFdOwnership) != 0) {
-        D("%s failed at OpenArchiveFd: %d", __func__, errno);
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at OpenArchiveFd: %d", __func__,
+                                                         errno);
 #ifdef _WIN32
         // "_close()" is a secret WinCRT name for the regular close() function.
         _close(osfd);
@@ -354,12 +355,14 @@ static std::pair<ZipArchiveHandle, std::optional<android::base::MappedFile>> ope
 #endif
     auto mapping = android::base::MappedFile::Create(adb_get_os_handle(fd), 0, fileSize, PROT_READ);
     if (!mapping) {
-        D("%s failed at MappedFile::Create: %d", __func__, errno);
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at MappedFile::Create: %d",
+                                                         __func__, errno);
         return {};
     }
     ZipArchiveHandle zip;
     if (OpenArchiveFromMemory(mapping->data(), mapping->size(), "apk_mapping", &zip) != 0) {
-        D("%s failed at OpenArchiveFromMemory: %d", __func__, errno);
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at OpenArchiveFromMemory: %d",
+                                                         __func__, errno);
         return {};
     }
     return {zip, std::move(mapping)};
@@ -383,7 +386,8 @@ static std::vector<int32_t> InstallationPriorityBlocks(borrowed_fd fd, Size file
 
     void* cookie = nullptr;
     if (StartIteration(zip, &cookie, std::move(matcher)) != 0) {
-        D("%s failed at StartIteration: %d", __func__, errno);
+        DLOG(INCREMENTAL) << android::base::StringPrintf("%s failed at StartIteration: %d",
+                                                         __func__, errno);
         return {};
     }
 
@@ -395,8 +399,9 @@ static std::vector<int32_t> InstallationPriorityBlocks(borrowed_fd fd, Size file
             // Only the head is needed for installation
             int32_t startBlockIndex = offsetToBlockIndex(entry.offset);
             appendBlocks(startBlockIndex, 2, &installationPriorityBlocks);
-            D("\tadding to priority blocks: '%.*s' (%d)", (int)entryName.size(), entryName.data(),
-              2);
+            DLOG(INCREMENTAL) << android::base::StringPrintf(
+                    "\tadding to priority blocks: '%.*s' (%d)", (int)entryName.size(),
+                    entryName.data(), 2);
         } else {
             // Full entries are needed for installation
             off64_t entryStartOffset = entry.offset;
@@ -409,8 +414,9 @@ static std::vector<int32_t> InstallationPriorityBlocks(borrowed_fd fd, Size file
             int32_t endBlockIndex = offsetToBlockIndex(entryEndOffset);
             int32_t numNewBlocks = endBlockIndex - startBlockIndex + 1;
             appendBlocks(startBlockIndex, numNewBlocks, &installationPriorityBlocks);
-            D("\tadding to priority blocks: '%.*s' (%d)", (int)entryName.size(), entryName.data(),
-              numNewBlocks);
+            DLOG(INCREMENTAL) << android::base::StringPrintf(
+                    "\tadding to priority blocks: '%.*s' (%d)", (int)entryName.size(),
+                    entryName.data(), numNewBlocks);
         }
     }
 

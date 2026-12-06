@@ -125,7 +125,7 @@ names.
 
 ```
 $ adb mdns check
-mdns daemon version [Openscreen discovery 0.0.0]
+mdns daemon version [adb discovery 0.0.0]
 ```
 
 ### mdns services

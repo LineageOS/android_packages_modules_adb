@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG SERVICES
-
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
 #include <aidl/android/adbroot/IAdbRootService.h>
 #include <android/binder_manager.h>

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG MDNS
-
 #include "transport.h"
 
 #ifdef _WIN32
@@ -41,7 +39,7 @@
 #include "client/adbmdns/adbmdns_bridge.h"
 #include "client/discovered_services.h"
 #include "client/mdns_utils.h"
-#include "client/openscreen/mdns_service.h"
+
 #include "fdevent/fdevent.h"
 #include "mdns_tracker.h"
 #include "sysdeps.h"
@@ -53,17 +51,17 @@ static void RequestConnectToDevice(const ServiceInfo& info) {
     // Let's re-evaluate if we need a thread-pool or a background thread if this ever becomes
     // a perf bottleneck.
     std::thread([=] {
-        VLOG(MDNS) << "Attempting to secure connect to instance '" << info << "'";
+        DLOG(MDNS) << "Attempting to secure connect to instance '" << info << "'";
         std::string response;
         connect_device(std::format("{}.{}", info.instance, info.service), &response);
-        VLOG(MDNS) << std::format("secure connect to {} regtype {} ({}:{}) : {}", info.instance,
+        DLOG(MDNS) << std::format("secure connect to {} regtype {} ({}:{}) : {}", info.instance,
                                   info.service, info.v4_address_string(), info.port, response);
     }).detach();
 }
 
 void AttemptAutoConnect(const std::reference_wrapper<const ServiceInfo> info) {
     if (!adb_DNSServiceShouldAutoConnect(info.get().service, info.get().instance)) {
-        VLOG(MDNS) << "Don't auto-connect to " << info.get().instance << "." << info.get().service;
+        DLOG(MDNS) << "Don't auto-connect to " << info.get().instance << "." << info.get().service;
         return;
     }
 
@@ -73,14 +71,14 @@ void AttemptAutoConnect(const std::reference_wrapper<const ServiceInfo> info) {
 
     const auto index = adb_DNSServiceIndexByName(info.get().service);
     if (!index) {
-        VLOG(MDNS) << "Unknown service" << info.get().service;
+        DLOG(MDNS) << "Unknown service" << info.get().service;
         return;
     }
 
     // Don't try to auto-connect if not in the keystore.
     if (*index == kADBSecureConnectServiceRefIndex &&
-        !known_wifi_hosts_file.IsKnownHost(info.get().instance)) {
-        VLOG(MDNS) << "instance_name=" << info.get().instance << " not in keystore";
+        !GetKnownWifiHostsFile().IsKnownHost(info.get().instance)) {
+        DLOG(MDNS) << "instance_name=" << info.get().instance << " not in keystore";
         return;
     }
 
@@ -88,8 +86,8 @@ void AttemptAutoConnect(const std::reference_wrapper<const ServiceInfo> info) {
 }
 
 bool ConnectAdbSecureDevice(const ServiceInfo& info) {
-    if (!known_wifi_hosts_file.IsKnownHost(info.instance)) {
-        VLOG(MDNS) << "serviceName=" << info.instance << " not in keystore";
+    if (!GetKnownWifiHostsFile().IsKnownHost(info.instance)) {
+        DLOG(MDNS) << "serviceName=" << info.instance << " not in keystore";
         return false;
     }
 
@@ -104,13 +102,13 @@ void OnServiceReceiverResult(const ServiceInfo& info, ServiceInfoState state) {
     bool updated = true;
     switch (state) {
         case Created: {
-            VLOG(MDNS) << "mdns stack reported service created " << info;
+            DLOG(MDNS) << "mdns stack reported service created " << info;
             mdns::discovered_services.ServiceCreated(info);
             AttemptAutoConnect(info);
             break;
         }
         case Updated: {
-            VLOG(MDNS) << "mdns stack reported service updated " << info;
+            DLOG(MDNS) << "mdns stack reported service updated " << info;
             updated = mdns::discovered_services.ServiceUpdated(info);
             if (updated) {
                 AttemptAutoConnect(info);
@@ -118,7 +116,7 @@ void OnServiceReceiverResult(const ServiceInfo& info, ServiceInfoState state) {
             break;
         }
         case Deleted: {
-            VLOG(MDNS) << "mdns stack reported service deleted " << info;
+            DLOG(MDNS) << "mdns stack reported service deleted " << info;
             mdns::discovered_services.ServiceDeleted(info);
             break;
         }
@@ -132,11 +130,7 @@ void OnServiceReceiverResult(const ServiceInfo& info, ServiceInfoState state) {
 /////////////////////////////////////////////////////////////////////////////////
 
 void init_mdns_transport_discovery() {
-    if (mdns::should_use_openscreen()) {
-        StartOpenScreenDiscovery();
-    } else {
-        StartAdbMdnsDiscovery();
-    }
+    StartAdbMdnsDiscovery();
 }
 
 bool adb_secure_connect_by_service_name(const std::string& instance_name) {
@@ -150,10 +144,6 @@ bool adb_secure_connect_by_service_name(const std::string& instance_name) {
 std::string mdns_check() {
     if (!mdns::is_enabled()) {
         return "ERROR: mdns discovery disabled";
-    }
-
-    if (mdns::should_use_openscreen()) {
-        return "mdns daemon version [Openscreen discovery 0.0.0]";
     }
 
     return "mdns daemon version [adb discovery 0.0.0]";
@@ -174,7 +164,7 @@ std::optional<ServiceInfo> mdns_get_connect_service_info(const std::string& name
 
     auto mdns_instance = mdns::mdns_parse_instance_name(name);
     if (!mdns_instance.has_value()) {
-        D("Failed to parse mDNS name [%s]", name.data());
+        DLOG(MDNS) << android::base::StringPrintf("Failed to parse mDNS name [%s]", name.data());
         return std::nullopt;
     }
 
@@ -188,7 +178,7 @@ std::optional<ServiceInfo> mdns_get_pairing_service_info(const std::string& name
 
     auto mdns_instance = mdns::mdns_parse_instance_name(name);
     if (!mdns_instance.has_value()) {
-        D("Failed to parse mDNS name [%s]", name.data());
+        DLOG(MDNS) << android::base::StringPrintf("Failed to parse mDNS name [%s]", name.data());
         return {};
     }
 

@@ -15,18 +15,7 @@ and workarounds leading to very hard debugging.
 
 This also required users to install Bonjour for non-Apple OSes.
 
-### Openscreen
-We tried to use `openscreen` but we encountered several issues.
 
-The development being primarely driven by Chromecast needs it was hard to engage developers
-to help us with bugs fixing.
-
-Some bugs occurred only in google3 because of special hardware in our datacenters that
-Chromecast devices never encountered.
-
-The volume of code to assimilate was also huge which, once again, made bug fixing very
-hard. `openscreen` comes with dependencies totalling 540,000 lines (`openscreen` = 380,000,
-`absl` = 160,000 ) of code whereas all of `adb` (including `adbd`) is 30,000 lines of code.
 
 ### Client to OS daemon
 We never tried to have an OS specific relying on a client contacting the daemon usually

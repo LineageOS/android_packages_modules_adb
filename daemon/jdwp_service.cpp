@@ -15,8 +15,6 @@
  */
 
 #if !defined(__ANDROID_RECOVERY__)
-#define TRACE_TAG JDWP
-
 #include "sysdeps.h"
 
 #include <errno.h>
@@ -144,9 +142,6 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc);
 static void jdwp_process_list_updated();
 static void app_process_list_updated();
 
-struct JdwpProcess;
-static auto& _jdwp_list = *new std::list<std::unique_ptr<JdwpProcess>>();
-
 struct JdwpProcess {
     JdwpProcess(unique_fd socket, ProcessInfo process) {
         CHECK(process.pid != 0);
@@ -175,10 +170,7 @@ struct JdwpProcess {
         out_fds.clear();
     }
 
-    void RemoveFromList() {
-        auto pred = [this](const auto& proc) { return proc.get() == this; };
-        _jdwp_list.remove_if(pred);
-    }
+    void RemoveFromList();
 
     borrowed_fd socket = -1;
     ProcessInfo process;
@@ -192,6 +184,13 @@ struct JdwpProcess {
     std::vector<unique_fd> out_fds;
 };
 
+static auto& _jdwp_list = *new std::list<std::unique_ptr<JdwpProcess>>();
+
+void JdwpProcess::RemoveFromList() {
+    auto pred = [this](const auto& proc) { return proc.get() == this; };
+    _jdwp_list.remove_if(pred);
+}
+
 // Populate the list of processes for "track-jdwp" service.
 static size_t jdwp_process_list(char* buffer, size_t bufferlen) {
     std::string temp;
@@ -200,7 +199,8 @@ static size_t jdwp_process_list(char* buffer, size_t bufferlen) {
         if (!proc->process.debuggable) continue;
         std::string next = std::to_string(proc->process.pid) + "\n";
         if (temp.length() + next.length() > bufferlen) {
-            D("truncating JDWP process list (max len = %zu)", bufferlen);
+            DLOG(JDWP) << android::base::StringPrintf(
+                    "truncating JDWP process list (max len = %zu)", bufferlen);
             break;
         }
         temp.append(next);
@@ -223,7 +223,8 @@ static size_t app_process_list(char* buffer, size_t bufferlen) {
         *entry = proc->process.toProtobuf();
         temp.SerializeToString(&serialized_message);
         if (serialized_message.size() > bufferlen) {
-            D("truncating app process list (max len = %zu)", bufferlen);
+            DLOG(JDWP) << android::base::StringPrintf("truncating app process list (max len = %zu)",
+                                                      bufferlen);
             break;
         }
         output = temp;
@@ -270,28 +271,31 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc) {
             goto CloseProcess;
         }
 
-        VLOG(JDWP) << "Received JDWP Process info for pid=" << process_info->pid;
+        DLOG(JDWP) << "Received JDWP Process info for pid=" << process_info->pid;
         proc->process = std::move(*process_info);
         jdwp_process_list_updated();
         app_process_list_updated();
     }
 
     if (events & FDE_WRITE) {
-        D("trying to send fd to JDWP process (count = %zu)", proc->out_fds.size());
+        DLOG(JDWP) << android::base::StringPrintf("trying to send fd to JDWP process (count = %zu)",
+                                                  proc->out_fds.size());
         CHECK(!proc->out_fds.empty());
 
         int fd = proc->out_fds.back().get();
         if (android::base::SendFileDescriptors(socket, "", 1, fd) != 1) {
-            D("sending new file descriptor to JDWP %" PRId64 " failed: %s", proc->process.pid,
-              strerror(errno));
+            DLOG(JDWP) << android::base::StringPrintf("sending new file descriptor to JDWP %" PRId64
+                                                      " failed: %s",
+                                                      proc->process.pid, strerror(errno));
             goto CloseProcess;
         }
 
-        D("sent file descriptor %d to JDWP process %" PRId64, fd, proc->process.pid);
+        DLOG(JDWP) << android::base::StringPrintf(
+                "sent file descriptor %d to JDWP process %" PRId64, fd, proc->process.pid);
 
         proc->out_fds.pop_back();
         if (proc->out_fds.empty()) {
-            VLOG(JDWP) << "Removing FDE_WRITE";
+            DLOG(JDWP) << "Removing FDE_WRITE";
             fdevent_del(proc->fde, FDE_WRITE);
         }
     }
@@ -299,7 +303,7 @@ static void jdwp_process_event(int socket, unsigned events, void* _proc) {
     return;
 
 CloseProcess:
-    VLOG(JDWP) << "Process " << proc->process.pid << " has disconnected";
+    DLOG(JDWP) << "Process " << proc->process.pid << " has disconnected";
     bool debuggable = proc->process.debuggable;
     bool profileable = proc->process.profileable;
     proc->RemoveFromList();
@@ -312,13 +316,13 @@ static bool is_process_in_freezer(const ProcessInfo& info) {
     // use libprocessgroup to make sure we always have the right path.
     std::string path;
     if (!CgroupGetAttributePathForProcess("FreezerState", info.uid, info.pid, path)) {
-        VLOG(JDWP) << std::format("Failed to build frozen path of '{}' (got '{}')", info.pid, path);
+        DLOG(JDWP) << std::format("Failed to build frozen path of '{}' (got '{}')", info.pid, path);
         return false;
     }
 
     std::string content;
     if (!android::base::ReadFileToString(path, &content)) {
-        VLOG(JDWP) << std::format("Failed to read ({})", path);
+        DLOG(JDWP) << std::format("Failed to read ({})", path);
         return false;
     }
 
@@ -343,7 +347,7 @@ static unique_fd send_socket_to_process(JdwpProcess& proc) {
         return unique_fd{};
     }
 
-    VLOG(JDWP) << std::format("socketpair: ({},{})", fds[0], fds[1]);
+    DLOG(JDWP) << std::format("socketpair: ({},{})", fds[0], fds[1]);
     proc.out_fds.emplace_back(fds[1]);
     if (proc.out_fds.size() == 1) {
         fdevent_add(proc.fde, FDE_WRITE);
@@ -353,7 +357,7 @@ static unique_fd send_socket_to_process(JdwpProcess& proc) {
 }
 
 unique_fd create_jdwp_connection_fd(pid_t pid) {
-    VLOG(JDWP) << std::format("looking for pid {} in JDWP process list", pid);
+    DLOG(JDWP) << std::format("looking for pid {} in JDWP process list", pid);
 
     for (auto& proc : _jdwp_list) {
         // Don't allow JDWP connection to a non-debuggable process.
@@ -380,10 +384,11 @@ struct JdwpSocket : public asocket {
 };
 
 static void jdwp_socket_close(asocket* s) {
-    D("LS(%d): closing jdwp socket", s->id);
+    DLOG(JDWP) << android::base::StringPrintf("LS(%d): closing jdwp socket", s->id);
 
     if (s->peer) {
-        D("LS(%d) peer->close()ing peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
+        DLOG(JDWP) << android::base::StringPrintf("LS(%d) peer->close()ing peer->id=%d peer->fd=%d",
+                                                  s->id, s->peer->id, s->peer->fd);
         s->peer->peer = nullptr;
         s->peer->close(s->peer);
         s->peer = nullptr;
@@ -395,7 +400,7 @@ static void jdwp_socket_close(asocket* s) {
 
 static int jdwp_socket_enqueue(asocket* s, apacket::payload_type) {
     /* you can't write to this asocket */
-    D("LS(%d): JDWP socket received data?", s->id);
+    DLOG(JDWP) << android::base::StringPrintf("LS(%d): JDWP socket received data?", s->id);
     s->peer->close(s->peer);
     return -1;
 }
@@ -480,10 +485,11 @@ static void app_process_list_updated() {
 }
 
 static void jdwp_tracker_close(asocket* s) {
-    D("LS(%d): destroying jdwp tracker service", s->id);
+    DLOG(JDWP) << android::base::StringPrintf("LS(%d): destroying jdwp tracker service", s->id);
 
     if (s->peer) {
-        D("LS(%d) peer->close()ing peer->id=%d peer->fd=%d", s->id, s->peer->id, s->peer->fd);
+        DLOG(JDWP) << android::base::StringPrintf("LS(%d) peer->close()ing peer->id=%d peer->fd=%d",
+                                                  s->id, s->peer->id, s->peer->fd);
         s->peer->peer = nullptr;
         s->peer->close(s->peer);
         s->peer = nullptr;
@@ -510,7 +516,7 @@ static void jdwp_tracker_ready(asocket* s) {
 
 static int jdwp_tracker_enqueue(asocket* s, apacket::payload_type) {
     /* you can't write to this socket */
-    D("LS(%d): JDWP tracker received data?", s->id);
+    DLOG(JDWP) << android::base::StringPrintf("LS(%d): JDWP tracker received data?", s->id);
     s->peer->close(s->peer);
     return -1;
 }
@@ -528,7 +534,7 @@ static asocket* create_process_tracker_service_socket(TrackerKind kind) {
      */
 
     install_local_socket(t.get());
-    D("LS(%d): created new jdwp tracker service", t->id);
+    DLOG(JDWP) << android::base::StringPrintf("LS(%d): created new jdwp tracker service", t->id);
 
     t->ready = jdwp_tracker_ready;
     t->enqueue = jdwp_tracker_enqueue;

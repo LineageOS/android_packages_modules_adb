@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+use crate::netwatch::netwatch_windows::wlan_api::WlanApi;
 use anyhow::Error;
 use anyhow::Result;
 use core::ffi::c_void;
@@ -23,13 +24,8 @@ use log::warn;
 use std::ptr;
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::Foundation::TRUE;
 use windows_sys::Win32::NetworkManagement::WiFi;
-use windows_sys::Win32::NetworkManagement::WiFi::WlanCloseHandle;
-use windows_sys::Win32::NetworkManagement::WiFi::WlanOpenHandle;
-use windows_sys::Win32::NetworkManagement::WiFi::WlanRegisterNotification;
 use windows_sys::Win32::NetworkManagement::WiFi::L2_NOTIFICATION_DATA;
-use windows_sys::Win32::NetworkManagement::WiFi::WLAN_API_VERSION_2_0;
 use windows_sys::Win32::NetworkManagement::WiFi::WLAN_CONNECTION_NOTIFICATION_DATA;
 use windows_sys::Win32::NetworkManagement::WiFi::WLAN_NOTIFICATION_SOURCE_ACM;
 use windows_sys::Win32::NetworkManagement::WiFi::WLAN_REASON_CODE_SUCCESS;
@@ -43,11 +39,12 @@ use windows_sys::Win32::NetworkManagement::WiFi::WLAN_REASON_CODE_SUCCESS;
 pub struct WlanTracker {
     handle: HANDLE,
     callback: Box<dyn Fn() + Send + 'static>,
+    api: WlanApi,
 }
 
 impl WlanTracker {
     pub(crate) fn new(callback: impl Fn() + Send + 'static) -> Self {
-        Self { handle: ptr::null_mut(), callback: Box::new(callback) }
+        Self { handle: ptr::null_mut(), callback: Box::new(callback), api: WlanApi::new() }
     }
 }
 
@@ -58,38 +55,18 @@ impl WlanTracker {
     /// callback. The callback will be invoked on a separate thread managed by Windows
     /// when a WLAN event occurs.
     pub fn start(&mut self) -> Result<()> {
-        let mut negotiated_version = 0;
-
-        // SAFETY: This is a call to a Windows API function. The handle is checked for errors.
-        let ok = unsafe {
-            WlanOpenHandle(
-                WLAN_API_VERSION_2_0,
-                ptr::null_mut(), /* reserved */
-                &mut negotiated_version,
-                &mut self.handle,
-            )
-        };
+        let ok = self.api.open_handle(&mut self.handle);
 
         if ok != ERROR_SUCCESS {
             return Err(Error::msg(format!("WlanOpenHandle failed with error: {}", ok)));
         }
 
         // Use the `pcallbackcontext` to pass a `self` to `wlan_notification_callback`
-        let context: *mut c_void = (self as *mut WlanTracker) as *mut c_void;
+        let context: *const c_void = (self as *const WlanTracker) as *const c_void;
 
-        // SAFETY: This is a call to a Windows API function. The handle is valid and the context
-        // pointer is a valid pointer to the WlanTracker instance. The WlanTracker is guaranteed
-        // to outlive the notification registration.
+        // SAFETY: The callback `wlan_notification_callback` satisfies all safety requirements
         let ok = unsafe {
-            WlanRegisterNotification(
-                self.handle,
-                WLAN_NOTIFICATION_SOURCE_ACM,
-                TRUE, /* ignore duplicates */
-                Some(wlan_notification_callback),
-                context,
-                ptr::null_mut(), /* reserved */
-                ptr::null_mut(), /* previous source */
-            )
+            self.api.register_callback(self.handle, Some(wlan_notification_callback), context)
         };
 
         if ok != ERROR_SUCCESS {
@@ -105,6 +82,14 @@ impl WlanTracker {
     /// This method unregisters the notification callback and closes the handle
     /// to the WLAN API, cleaning up all associated resources.
     pub fn stop(&mut self) {
+        // SAFETY: The callback `None` is an empty callback ind is safe
+        unsafe {
+            self.api.register_callback(
+                self.handle,
+                None,        /* func_callback: None to unregister */
+                ptr::null(), /* pcontext */
+            );
+        }
         self.close_handle();
     }
 
@@ -112,10 +97,7 @@ impl WlanTracker {
         if self.handle.is_null() {
             return;
         }
-        // SAFETY: This is a call to a Windows API function. The handle is valid.
-        unsafe {
-            WlanCloseHandle(self.handle, ptr::null_mut() /* reserved */)
-        };
+        self.api.close_handle(self.handle);
         self.handle = ptr::null_mut();
     }
 }
@@ -158,7 +140,7 @@ extern "system" fn wlan_notification_callback(
     // SAFETY: The context is a pointer to the `WlanTracker` instance passed during
     // `WlanRegisterNotification`. The `WlanTracker`'s lifetime is managed to ensure it
     // outlives the registration, making this cast safe.
-    let tracker = match unsafe { (context as *mut WlanTracker).as_ref() } {
+    let tracker = match unsafe { (context as *const WlanTracker).as_ref() } {
         Some(tracker) => tracker,
         None => {
             error!("Received NULL context in wlan_notification_callback.");

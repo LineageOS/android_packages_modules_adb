@@ -38,7 +38,10 @@
 using adbwifi::pairing::PairingClient;
 using namespace adb::crypto;
 
-KnownWifiHostsFile known_wifi_hosts_file [[clang::no_destroy]];
+KnownWifiHostsFile& GetKnownWifiHostsFile() {
+    static KnownWifiHostsFile instance [[clang::no_destroy]];
+    return instance;
+}
 
 struct PairingResultWaiter {
     std::mutex mutex_;
@@ -246,7 +249,7 @@ void adb_wifi_pair_device(const std::string& host, const std::string& password,
     response = "Successfully paired to " + host + " [guid=" + device_guid + "]";
 
     // Write to adb_known_hosts
-    known_wifi_hosts_file.AddKnownHost(device_guid);
+    GetKnownWifiHostsFile().AddKnownHost(device_guid);
 
     // Try to auto-connect.
     adb_secure_connect_by_service_name(device_guid);

@@ -46,23 +46,46 @@ enum AdbTrace {
     NUM_TRACES,
 };
 
-#define VLOG_IS_ON(TAG) \
-    ((adb_trace_mask & (1 << (TAG))) != 0)
+#define ADB_TRACE_IS_ON(TAG, SEVERITY) \
+    (((adb_trace_mask & (1 << (TAG))) != 0) && (SEVERITY >= adb_trace_severity[TAG]))
 
-#define VLOG(TAG)                 \
-    if (LIKELY(!VLOG_IS_ON(TAG))) \
-        ;                         \
-    else                          \
+#define VLOG(TAG)                                              \
+    if (LIKELY(!ADB_TRACE_IS_ON(TAG, android::base::VERBOSE))) \
+        ;                                                      \
+    else                                                       \
+        LOG(VERBOSE)
+
+#define DLOG(TAG)                                            \
+    if (LIKELY(!ADB_TRACE_IS_ON(TAG, android::base::DEBUG))) \
+        ;                                                    \
+    else                                                     \
         LOG(DEBUG)
 
-// You must define TRACE_TAG before using this macro.
-#define D(...) \
-    VLOG(TRACE_TAG) << android::base::StringPrintf(__VA_ARGS__)
+#define ILOG(TAG)                                             \
+    if (UNLIKELY(!ADB_TRACE_IS_ON(TAG, android::base::INFO))) \
+        ;                                                     \
+    else                                                      \
+        LOG(INFO)
 
+#define WLOG(TAG)                                                \
+    if (UNLIKELY(!ADB_TRACE_IS_ON(TAG, android::base::WARNING))) \
+        ;                                                        \
+    else                                                         \
+        LOG(WARNING)
+
+#define ELOG(TAG)                                              \
+    if (UNLIKELY(!ADB_TRACE_IS_ON(TAG, android::base::ERROR))) \
+        ;                                                      \
+    else                                                       \
+        LOG(ERROR)
 
 extern int adb_trace_mask;
+extern android::base::LogSeverity adb_trace_severity[NUM_TRACES];
 void adb_trace_init(char**);
-void adb_trace_enable(AdbTrace trace_tag);
+// TODO this method is only used for keygen command. We should output the key
+// differently and remove this method.
+void adb_trace_enable(AdbTrace trace_tag,
+                      android::base::LogSeverity severity = android::base::DEBUG);
 std::string get_trace_setting();
 
 #endif /* __ADB_TRACE_H */

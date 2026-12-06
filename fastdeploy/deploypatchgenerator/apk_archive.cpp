@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#define TRACE_TAG ADB
-
 #include "apk_archive.h"
 
 #include <inttypes.h>
@@ -84,7 +82,7 @@ ApkArchive::ApkArchive(const std::string& path) : path_(path), size_(0) {
 ApkArchive::~ApkArchive() {}
 
 APKDump ApkArchive::ExtractMetadata() {
-    D("ExtractMetadata");
+    DLOG(ADB) << "ExtractMetadata";
     if (!ready()) {
         return {};
     }

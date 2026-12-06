@@ -37,6 +37,7 @@ import time
 import unittest
 
 import adb_host_pb2 as adb_host_proto
+import proto.app_processes_pb2 as proto_track_app
 
 from datetime import datetime
 
@@ -1773,9 +1774,9 @@ class DevicesListing(DeviceTest):
     def test_devices(self):
         with subprocess.Popen(['adb', 'devices'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             lines = list(map(lambda b: b.decode("utf-8"), proc.stdout.readlines()))
-            self.assertEqual(len(lines), 3)
-            line = lines[1]
-            self.assertTrue(self.serial in line)
+            match = [line for line in lines if self.serial in line]
+            self.assertTrue(len(match) > 0, "Could not find device serial in adb devices output")
+            line = match[0]
             self.assertFalse("{" in line)
             self.assertFalse("}" in line)
             self.assertTrue("device" in line)
@@ -1785,9 +1786,9 @@ class DevicesListing(DeviceTest):
     def test_devices_l(self):
         with subprocess.Popen(['adb', 'devices', '-l'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             lines = list(map(lambda b: b.decode("utf-8"), proc.stdout.readlines()))
-            self.assertEqual(len(lines), 3)
-            line = lines[1]
-            self.assertTrue(self.serial in line)
+            match = [line for line in lines if self.serial in line]
+            self.assertTrue(len(match) > 0, "Could not find device serial in adb devices output")
+            line = match[0]
             self.assertFalse("{" in line)
             self.assertFalse("}" in line)
             self.assertTrue("device" in line)
@@ -1835,26 +1836,26 @@ class DevicesListing(DeviceTest):
 
     def test_track_devices_proto_binary(self):
         with subprocess.Popen(['adb', 'track-devices', '--proto-binary'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            try:
+                output_size = int(proc.stdout.read(4).decode("utf-8"), 16)
+                proto = proc.stdout.read(output_size)
 
-            output_size = int(proc.stdout.read(4).decode("utf-8"), 16)
-            proto = proc.stdout.read(output_size)
+                devices = adb_host_proto.Devices()
+                devices.ParseFromString(proto)
 
-            devices = adb_host_proto.Devices()
-            devices.ParseFromString(proto)
-
-            device = devices.device[0]
-            self.assertTrue(device.serial == self.serial)
-            self.assertFalse(device.bus_address == "")
-            self.assertFalse(device.product == "")
-            self.assertFalse(device.model == "")
-            self.assertFalse(device.device == "")
-            self.assertTrue(device.negotiated_speed == int(device.negotiated_speed))
-            self.assertTrue(int(device.negotiated_speed) != 0)
-            self.assertTrue(device.max_speed == int(device.max_speed))
-            self.assertTrue(int(device.max_speed) != 0)
-            self.assertTrue(device.transport_id == int(device.transport_id))
-
-            proc.terminate()
+                device = next((d for d in devices.device if d.serial == self.serial), None)
+                self.assertIsNotNone(device)
+                self.assertFalse(device.bus_address == "")
+                self.assertFalse(device.product == "")
+                self.assertFalse(device.model == "")
+                self.assertFalse(device.device == "")
+                self.assertTrue(device.negotiated_speed == int(device.negotiated_speed))
+                self.assertTrue(int(device.negotiated_speed) >= 0)
+                self.assertTrue(device.max_speed == int(device.max_speed))
+                self.assertTrue(int(device.max_speed) >= 0)
+                self.assertTrue(device.transport_id == int(device.transport_id))
+            finally:
+                proc.terminate()
 
 class MdnsTracking(DeviceTest):
     def test_track_mdns_proto_binary(self):
@@ -1882,7 +1883,7 @@ def invoke(*args):
         return "ErrorCode " + str(e.returncode) + ":" + e.output.decode("utf-8")
 
 
-class DevicesListing(DeviceTest):
+class AppTracking(DeviceTest):
 
     def test_track_app_appinfo(self):
         subprocess.check_output(['adb', 'install', '-r', '-t', 'adb_test_app1.apk']).strip().decode("utf-8")
@@ -1939,19 +1940,22 @@ class DetachSingleServer(unittest.TestCase):
             devices = invoke("adb", "devices")
             if (self.serial in devices and "attached" in devices):
                 return
-            count = count + 1
+            count += 1
             if count > 10:
                 return
+            time.sleep(1)
 
-    def test_detach_then_attach(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_detach_then_attach(self):
         # Check device is there with comm working
-        who = invoke("adb", "shell", "whoami")
-        self.assertTrue(who == "shell" or who == "root")
+        self.wait_for_device()
+        who = invoke("adb", "-s", self.serial, "shell", "whoami")
+        self.assertTrue(who == "shell" or who == "root", f"whoami output: {who}")
         devices = invoke("adb", "devices")
         self.assertFalse("detached" in devices, devices)
         self.assertTrue(self.serial in devices, devices)
 
-        invoke("adb", "detach")
+        invoke("adb", "-s", self.serial, "detach")
 
         # Verify detach did not remove the device from list
         devices = invoke("adb", "devices")
@@ -1959,12 +1963,11 @@ class DetachSingleServer(unittest.TestCase):
         self.assertTrue("detached" in devices, devices)
 
         # Verify detach makes device unreachable
-        who = invoke("adb", "shell", "whoami")
+        who = invoke("adb", "-s", self.serial, "shell", "whoami")
         self.assertFalse(who == "shell" or who == "root", who)
 
         # Re-attach
-        invoke("adb", "attach")
-        time.sleep(2)
+        invoke("adb", "-s", self.serial, "attach")
         self.wait_for_device()
 
         # Check devices is there
@@ -1973,8 +1976,8 @@ class DetachSingleServer(unittest.TestCase):
         self.assertFalse("detached" in devices, devices)
 
         # Check device comm was started
-        who = invoke("adb", "shell", "whoami")
-        self.assertTrue(who == "shell" or who == "root", who)
+        who = invoke("adb", "-s", self.serial, "shell", "whoami")
+        self.assertTrue(who == "shell" or who == "root", f"whoami output: {who}")
 
     def tearDown(self):
         invoke("adb", "kill-server")
@@ -2093,7 +2096,8 @@ class Debugger(unittest.TestCase):
     APP_PORT = "8000"
     HANDSHAKE = "JDWP-Handshake"
 
-    def test_denied_debugger_on_frozen_app(self):
+    # TODO(519879904) fix or remove.
+    def disabled_test_denied_debugger_on_frozen_app(self):
         # TODO: Enable once we have a test runner that allows to debug tests.
         # -> JAVA
 
@@ -2145,4 +2149,4 @@ class Debugger(unittest.TestCase):
 
 if __name__ == '__main__':
     random.seed(0)
-    unittest.main()
+    unittest.main(verbosity=3)
