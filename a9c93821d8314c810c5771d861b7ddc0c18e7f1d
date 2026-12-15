@@ -22,6 +22,30 @@
       },
       "revId": "a9c93821d8314c810c5771d861b7ddc0c18e7f1d",
       "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "661b5a2c_c1649089",
+        "filename": "daemon/restart_service.cpp",
+        "patchSetId": 1
+      },
+      "lineNbr": 65,
+      "author": {
+        "id": 10258
+      },
+      "writtenOn": "2026-12-15T10:43:22Z",
+      "side": 1,
+      "message": "clang-format did that, prefer to leave as-is?",
+      "parentUuid": "afe5dfc8_d9a4a61f",
+      "range": {
+        "startLine": 63,
+        "startChar": 0,
+        "endLine": 65,
+        "endChar": 78
+      },
+      "revId": "a9c93821d8314c810c5771d861b7ddc0c18e7f1d",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
     }
   ]
 }
