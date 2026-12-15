@@ -39,29 +39,30 @@ void restart_root_service(unique_fd fd) {
         return;
     }
 
+    bool check_debuggable = true;
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
-    ndk::SpAIBinder binder = ndk::SpAIBinder(AServiceManager_getService("adbroot_service"));
-    std::shared_ptr<aidl::android::adbroot::IAdbRootService> service =
-            aidl::android::adbroot::IAdbRootService::fromBinder(binder);
-    if (!service) {
-        LOG(ERROR) << "Failed to get adbroot_service interface";
-        return;
+    bool enabled = true;
+    if (android::base::GetProperty("ro.hardware", "") != "microdroid") {
+        ndk::SpAIBinder binder(AServiceManager_getService("adbroot_service"));
+        auto service = aidl::android::adbroot::IAdbRootService::fromBinder(binder);
+        if (!service) {
+            LOG(ERROR) << "Failed to get adbroot_service interface";
+            return;
+        }
+
+        enabled = false;
+        check_debuggable = !service->getEnabled(&enabled).isOk();
     }
 #endif
-
-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
-    bool enabled = false;
-    if (auto status = service->getEnabled(&enabled); !status.isOk()) {
-#endif
-    if (!ANDROID_DEBUGGABLE && !__android_log_is_debuggable()) {
+    if (check_debuggable && !ANDROID_DEBUGGABLE && !__android_log_is_debuggable()) {
         WriteFdExactly(fd.get(), "adbd cannot run as root in production builds\n");
         return;
     }
 #if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
-    }
     if (!enabled) {
-        WriteFdExactly(fd, "ADB Root access is disabled by system setting - "
-                "enable in Settings -> System -> Developer options\n");
+        WriteFdExactly(fd,
+                       "ADB Root access is disabled by system setting - "
+                       "enable in Settings -> System -> Developer options\n");
         return;
     }
 #endif
